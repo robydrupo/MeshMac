@@ -129,7 +129,7 @@ THEN <projection>                  # expected text, compared line by line
 | `region check <name>` | `<name>  <n> of <m> region-scoped packets heard match` |
 | `settings message` | why the last change was not applied, if it was not |
 | `error` | the error shown to the user, if any (empty = none) |
-| `advert status` | `<zero-hop\|flood> advert sent  <result>`: `listening for repeats…`, `repeated by <names>  <n> cop(y/ies) heard, farthest <n> hop(s)`, `no repeat heard here` (after 1 min), or for zero-hop `not repeated by design: use Discover to see who hears you` |
+| `advert status` | `<zero-hop\|flood> advert sent  <result>`: `listening for repeats…`, `repeated by <names>  <n> cop(y/ies) heard, farthest <n> hop(s)`, `no repeat heard here` (after 1 min), or for zero-hop `not repeated by design: use Discover to see who hears you`; empty again 1 min after a zero-hop advert, 10 min after a flood advert |
 | `capabilities` | `all features available`, or `<features>  needs firmware <release> or later` per group the radio lacks |
 | `frame log` | the app's raw frame log since the last `WHEN`: `<app→radio \| radio→app>  <hex>  <meaning>`, `meaning` in the vocabulary of `codec/frames.md`. On screen only, never written to disk. |
 

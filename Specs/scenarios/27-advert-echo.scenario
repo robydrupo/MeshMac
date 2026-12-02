@@ -3,6 +3,7 @@
 # (Mesh.cpp:404), so copies are easy to recognise. The first ID on a copy's path is the repeater that heard me
 # (Mesh.cpp:348-349). A zero-hop advert is never repeated, so it cannot be confirmed this way: Discover shows who
 # hears me. Status: "listening for repeats…" in the first minute, then "no repeat heard here" if nothing came back.
+# The status clears after a while (the copies stay in the packet list): zero-hop after 1 minute, flood after 10.
 
 SCENARIO A flood advert repeated by a repeater shows who heard it
 GIVEN radio
@@ -55,3 +56,24 @@ WHEN user sends advert flood
 WHEN radio hears my advert via=Rocca
 THEN packets
   advert  flood  via Rocca  my advert
+
+SCENARIO A zero-hop advert's note clears after a minute
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user sends advert zero-hop
+WHEN time passes 1 min
+THEN advert status
+
+SCENARIO A flood advert's result clears after ten minutes
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user sends advert flood
+WHEN radio hears my advert via=Rocca
+WHEN time passes 9 min
+THEN advert status
+  flood advert sent  repeated by Rocca  1 copy heard, farthest 1 hop
+WHEN time passes 1 min
+THEN advert status
