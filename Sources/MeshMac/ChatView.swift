@@ -168,6 +168,30 @@ struct MessageRow: View {
     @State private var showPath = false
 
     var body: some View {
+        if let parsed = message.pendingReaction, case .incoming(let sender) = message.direction {
+            // A reaction whose message is not here (yet): a quiet note, not a bubble.
+            Label("\(sender) reacted \(parsed.emoji) to \(parsed.to.map { "a message from \($0)" } ?? "a message") that is not here",
+                  systemImage: "face.smiling")
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.leading, 38).padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            bubble
+        }
+    }
+
+    /// Quick reactions offered in the menus (any single emoji works on air).
+    static let quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🙏"]
+
+    @ViewBuilder private func reactMenu(_ sender: String) -> some View {
+        Menu("React") {
+            ForEach(Self.quickReactions, id: \.self) { emoji in
+                Button(emoji) { store.react(to: sender, text: message.text, emoji: emoji) }
+            }
+        }
+    }
+
+    @ViewBuilder private var bubble: some View {
         switch message.direction {
         case .incoming(let sender):
             let grouped = ChatPresentation.continues(message, after: previous)
@@ -193,6 +217,14 @@ struct MessageRow: View {
                         Button { onReply(sender) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
                             .buttonStyle(.borderless).font(.caption).labelStyle(.iconOnly)
                             .help("Reply to \(sender) (@[\(sender)])")
+                        Menu {
+                            ForEach(Self.quickReactions, id: \.self) { emoji in
+                                Button(emoji) { store.react(to: sender, text: message.text, emoji: emoji) }
+                            }
+                        } label: { Image(systemName: "face.smiling") }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                            .font(.caption)
+                            .help("React (sends a short message everyone in this chat receives)")
                     }
                 }
                 }
@@ -204,7 +236,11 @@ struct MessageRow: View {
                     .overlay {
                         if store.mentionsMe(message) { RoundedRectangle(cornerRadius: 12).stroke(.orange, lineWidth: 1.5) }
                     }
-                    .contextMenu { Button("Reply to \(sender)") { onReply(sender) } }
+                    .contextMenu {
+                        Button("Reply to \(sender)") { onReply(sender) }
+                        reactMenu(sender)
+                    }
+                ReactionChips(reactions: message.reactions)
                 HStack(spacing: 6) {
                     if let time = timeText { Text(time) }
                     if let details = store.detailsText(of: message) {
@@ -234,6 +270,8 @@ struct MessageRow: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10))
+                    .contextMenu { reactMenu("me") }
+                ReactionChips(reactions: message.reactions)
                 // "no repeat heard" appears after a minute: re-evaluate every 5 s.
                 TimelineView(.periodic(from: .now, by: 5)) { timeline in
                     let repeats = store.repeatStatus(of: message, at: timeline.date)
@@ -275,6 +313,42 @@ struct MessageRow: View {
         case .delivered: "delivered"
         case .notSent(let reason): "not sent: \(reason)"
         }
+    }
+}
+
+/// Reactions under a bubble: one pill per emoji with its count; hover shows who.
+struct ReactionChips: View {
+    let reactions: [Reaction]
+
+    var body: some View {
+        if !reactions.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(groups, id: \.emoji) { group in
+                    HStack(spacing: 2) {
+                        Text(group.emoji)
+                        if group.names.count > 1 { Text("\(group.names.count)").monospacedDigit() }
+                    }
+                    .font(.caption)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(.quaternary, in: Capsule())
+                    .overlay { if group.names.contains("you") { Capsule().stroke(Color.accentColor, lineWidth: 1) } }
+                    .help(group.names.joined(separator: ", "))
+                }
+            }
+        }
+    }
+
+    private var groups: [(emoji: String, names: [String])] {
+        var result: [(emoji: String, names: [String])] = []
+        for reaction in reactions {
+            let name = reaction.sender ?? "you"
+            if let index = result.firstIndex(where: { $0.emoji == reaction.emoji }) {
+                result[index].names.append(name)
+            } else {
+                result.append((reaction.emoji, [name]))
+            }
+        }
+        return result
     }
 }
 
