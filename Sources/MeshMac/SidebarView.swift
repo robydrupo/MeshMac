@@ -9,9 +9,12 @@ struct SidebarView: View {
     @State private var contactType: ContactType?
 
     var body: some View {
+        // Header at its natural height, list below taking the rest; anchored to the top.
         VStack(spacing: 0) {
             ConnectionPanel(store: store)
                 .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
             Divider()
             // Ages ("3 min ago") are recomputed every 30 s.
             TimelineView(.periodic(from: .now, by: 30)) { timeline in
@@ -73,7 +76,9 @@ struct SidebarView: View {
             }
             .listStyle(.sidebar)
             }
+            .frame(maxHeight: .infinity)
         }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -146,7 +151,8 @@ struct ReceptionView: View {
                     Label(warning, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -254,7 +260,8 @@ struct AdvertStatusView: View {
                     Text("\(status.mode == .flood ? "Flood" : "Zero-hop") advert \(status.sentAt.formatted(date: .omitted, time: .shortened)) · "
                          + status.result.replacingOccurrences(of: "  ", with: " · "))
                         .foregroundStyle(status.result.hasPrefix("repeated") ? .green : .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .font(.caption)
             }
