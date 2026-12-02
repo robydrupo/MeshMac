@@ -256,7 +256,7 @@ public final class RadioTwin: @unchecked Sendable {
                 let path = hops.map { PathLength(hops: $0, hashSize: 1) } ?? .unknown
                 queuedMessages.append(encode(.response(.contactMessage(ContactMessage(
                     snr: snr ?? 0, senderPrefix: contact.publicKey.prefix(6), pathLength: path, textType: .plain,
-                    timestamp: Self.now, text: text)))))
+                    timestamp: clock.seconds, text: text)))))
                 return [encode(.push(.messageWaiting))]
             case .airtime(let counters):
                 airtime = Airtime(tx: counters.tx, rx: counters.rx, noise: counters.noise ?? airtime.noise)
@@ -298,7 +298,7 @@ public final class RadioTwin: @unchecked Sendable {
                 // decrypted and queued for the app (Mesh.cpp:141, MyMesh.cpp:548-565).
                 let slot = channelName.map { name in channels.first { $0.value.name == name }?.key } ?? 0
                 let secret = slot.flatMap { channels[$0]?.secret } ?? Self.channelSecret(channelName ?? "")
-                let payload = ChannelCrypto.encrypt(secret: secret, timestamp: Self.now, text: "\(from): \(text)")
+                let payload = ChannelCrypto.encrypt(secret: secret, timestamp: clock.seconds, text: "\(from): \(text)")
                 let rxLog = encode(.push(.rxLog(snr: snr ?? 2.0, rssi: -100, raw: groupTextPacket(payload, via: via, scoped: scoped, region: region))))
                 guard let slot, seenGroupTexts.insert(payload).inserted else { return [rxLog] }
                 queuedMessages.append(channelMessageFrame(
@@ -326,7 +326,7 @@ public final class RadioTwin: @unchecked Sendable {
     private func channelMessageFrame(from: String, text: String, slot: UInt8 = 0, hops: Int = 1, snr: Double = 0) -> Data {
         encode(.response(.channelMessage(ChannelMessage(
             snr: snr, channel: slot, pathLength: PathLength(hops: hops, hashSize: 1), textType: .plain,
-            timestamp: Self.now, text: "\(from): \(text)"))))
+            timestamp: clock.seconds, text: "\(from): \(text)"))))
     }
 
     private func frame(for c: TwinContact) -> ContactFrame {

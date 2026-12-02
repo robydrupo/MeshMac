@@ -251,8 +251,35 @@ public enum Printers {
         }
     }
 
+    /// Each message without status, followed by its reactions grouped by emoji in order of arrival.
+    public static func reactions(_ store: MeshStore, _ id: ChatID) -> [String] {
+        let date = store.now()
+        return (store.chats[id] ?? []).map { message in
+            if message.pendingReaction != nil { return chatLine(store, message, at: date) }
+            let line = switch message.direction {
+            case .outgoing: "> \(message.text)"
+            case .incoming(let sender): "< \(sender): \(message.text)"
+            }
+            var groups: [(emoji: String, names: [String])] = []
+            for reaction in message.reactions {
+                let name = reaction.sender ?? "me"
+                if let index = groups.firstIndex(where: { $0.emoji == reaction.emoji }) {
+                    groups[index].names.append(name)
+                } else {
+                    groups.append((reaction.emoji, [name]))
+                }
+            }
+            if groups.isEmpty { return line }
+            return line + "  " + groups.map { "\($0.emoji) \($0.names.joined(separator: ", "))" }.joined(separator: " · ")
+        }
+    }
+
     private static func chatLine(_ store: MeshStore, _ message: ChatMessage, at date: Date) -> String {
-            switch message.direction {
+            if let parsed = message.pendingReaction, case .incoming(let sender) = message.direction {
+                let about = parsed.to.map { "a message from \($0)" } ?? "a message"
+                return "< \(sender) reacted \(parsed.emoji) to \(about) that is not here"
+            }
+            return switch message.direction {
             case .outgoing(.sent):
                 switch store.repeatStatus(of: message, at: date) {
                 case nil, .waiting: "> \(message.text)  [sent]"

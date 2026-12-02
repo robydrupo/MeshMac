@@ -245,6 +245,8 @@ public enum UserAction: Sendable, Equatable {
     /// `applies together <change>; <change>; …`
     case appliesTogether([SettingChange])
     case repliesTo(String)
+    /// `reacts to <sender> "<text>" with <emoji>` (`me` = my own message)
+    case reactsTo(sender: String, text: String, emoji: String)
     case types(String)
     case picks(String)
     case sendsDraft
@@ -348,6 +350,7 @@ public enum Projection: Sendable, Hashable {
     case draft
     case mentionSuggestions
     case mentionsOfMe(ChatTarget)
+    case reactions(ChatTarget)
     case radioSettings
     case radioSetting(String)
     case settingsMessage
@@ -400,6 +403,9 @@ extension Projection: CustomStringConvertible {
         case .mentionsOfMe(.publicChannel): "mentions of me public channel"
         case .mentionsOfMe(.channel(let name)): "mentions of me channel \(name)"
         case .mentionsOfMe(.contact(let name)): "mentions of me \(name)"
+        case .reactions(.publicChannel): "reactions public channel"
+        case .reactions(.channel(let name)): "reactions channel \(name)"
+        case .reactions(.contact(let name)): "reactions \(name)"
         case .chat(.contact(let name)): "chat \(name)"
         case .radioReceives: "radio receives"
         case .frameLog: "frame log"

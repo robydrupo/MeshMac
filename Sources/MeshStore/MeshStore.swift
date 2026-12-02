@@ -33,6 +33,8 @@ public enum ChatID: Sendable, Hashable {
 
     /// Slot 0 is the Public channel (firmware MyMesh.cpp:1002).
     public static let publicChannel = ChatID.channel(0)
+
+    public var isChannel: Bool { if case .channel = self { true } else { false } }
 }
 
 /// A channel slot in use on the radio. The key is not here: it stays inside the Store, in memory only.
@@ -66,6 +68,10 @@ public struct ChatMessage: Sendable, Equatable {
     public var sentAt: Date?
     /// When my radio's message reached the app (received messages).
     public var receivedAt: Date?
+    /// Reactions to this message, in order of arrival.
+    public var reactions: [Reaction] = []
+    /// This message is a reaction whose target is not in the chat (shown as a note; moves when the target arrives).
+    public var pendingReaction: Reactions.Parsed?
 
     public init(
         direction: Direction, text: String, expectedAck: UInt32? = nil, echo: Echo? = nil, details: MessageDetails? = nil
@@ -75,6 +81,17 @@ public struct ChatMessage: Sendable, Equatable {
         self.expectedAck = expectedAck
         self.echo = echo
         self.details = details
+    }
+}
+
+/// A reaction to a message (Specs/codec/reactions.md). `sender` nil = mine.
+public struct Reaction: Sendable, Equatable {
+    public var emoji: String
+    public var sender: String?
+
+    public init(emoji: String, sender: String?) {
+        self.emoji = emoji
+        self.sender = sender
     }
 }
 
@@ -478,8 +495,10 @@ public final class MeshStore {
             switch chat {
             case .contact(let name):
                 guard let contact = store.contacts.first(where: { $0.name == name }) else { return }
-                let ack = try await store.client.sendText(to: contact.publicKey.prefix(6), text: text)
-                store.append(ChatMessage(direction: .outgoing(.sent), text: text, expectedAck: ack), to: chat)
+                let sent = try await store.client.sendText(to: contact.publicKey.prefix(6), text: text)
+                var message = ChatMessage(direction: .outgoing(.sent), text: text, expectedAck: sent.ack)
+                message.sentAt = Date(timeIntervalSince1970: TimeInterval(sent.timestamp))
+                store.append(message, to: chat)
             case .channel(let index):
                 let timestamp = try await store.client.sendChannelText(channel: index, text: text)
                 // The radio sends "<node name>: <text>" (BaseChatMesh.cpp:523), encrypted with the channel key.
@@ -489,7 +508,99 @@ public final class MeshStore {
                         payload: ChannelCrypto.encrypt(secret: secret, timestamp: timestamp, text: "\(name): \(text)"),
                         sentAt: store.now())
                 }
-                store.append(ChatMessage(direction: .outgoing(.sent), text: text, echo: echo), to: chat)
+                var message = ChatMessage(direction: .outgoing(.sent), text: text, echo: echo)
+                message.sentAt = Date(timeIntervalSince1970: TimeInterval(timestamp))
+                store.append(message, to: chat)
+            }
+        }
+    }
+
+    // MARK: Reactions
+
+    /// A received message: a reaction goes under its target (or becomes a note until the target arrives); an ordinary
+    /// message is appended and collects the reactions that were waiting for it.
+    private func receiveMessage(_ message: ChatMessage, in chat: ChatID) {
+        guard case .incoming(let sender) = message.direction else { return }
+        if let parsed = Reactions.parse(message.text, inChannel: chat.isChannel) {
+            let reaction = Reaction(emoji: parsed.emoji, sender: sender)
+            if let index = target(of: parsed, in: chat) {
+                if !(chats[chat]?[index].reactions.contains(reaction) ?? false) { chats[chat]?[index].reactions.append(reaction) }
+                saveHistory()
+            } else if !(chats[chat] ?? []).contains(where: { $0.pendingReaction == parsed && $0.direction == message.direction }) {
+                var note = message
+                note.pendingReaction = parsed
+                append(note, to: chat)
+            }
+            return
+        }
+        append(message, to: chat)
+        // Reactions that arrived before this message.
+        guard let messages = chats[chat], var newest = messages.last else { return }
+        let code = reactionCode(of: newest), author = authorName(of: newest)
+        var rest: [ChatMessage] = []
+        for note in messages.dropLast() {
+            if let parsed = note.pendingReaction, parsed.code == code, !chat.isChannel || parsed.to == author,
+               case .incoming(let reactor) = note.direction {
+                let reaction = Reaction(emoji: parsed.emoji, sender: reactor)
+                if !newest.reactions.contains(reaction) { newest.reactions.append(reaction) }
+            } else {
+                rest.append(note)
+            }
+        }
+        if rest.count < messages.count - 1 {
+            chats[chat] = rest + [newest]
+            saveHistory()
+        }
+    }
+
+    /// The code reactions use for a message (its text and the sender's timestamp).
+    func reactionCode(of message: ChatMessage) -> String? {
+        guard message.pendingReaction == nil, let sentAt = message.sentAt else { return nil }
+        return Reactions.code(text: message.text, timestamp: UInt32(clamping: Int(sentAt.timeIntervalSince1970)))
+    }
+
+    /// Who wrote a message, as channel reactions name it (my radio's name for mine).
+    private func authorName(of message: ChatMessage) -> String? {
+        switch message.direction {
+        case .incoming(let sender): sender
+        case .outgoing: device?.nodeName
+        }
+    }
+
+    /// The newest message a reaction is for.
+    private func target(of parsed: Reactions.Parsed, in chat: ChatID) -> Int? {
+        chats[chat]?.indices.reversed().first { index in
+            let message = chats[chat]![index]
+            return reactionCode(of: message) == parsed.code && (!chat.isChannel || authorName(of: message) == parsed.to)
+        }
+    }
+
+    /// Reacts to a message in the open chat (`sender` "me" = my own message): sends one short text message.
+    public func react(to sender: String, text: String, emoji: String) {
+        guard let chat = openChat, let messages = chats[chat],
+              let index = messages.indices.reversed().first(where: { index in
+                  let message = messages[index]
+                  guard message.text == text, message.pendingReaction == nil else { return false }
+                  switch message.direction {
+                  case .incoming(let name): return name == sender
+                  case .outgoing: return sender == "me"
+                  }
+              }),
+              let code = reactionCode(of: messages[index])
+        else { return }
+        let wire = Reactions.text(emoji: emoji, to: chat.isChannel ? authorName(of: messages[index]) : nil, code: code)
+        run { store in
+            switch chat {
+            case .contact(let name):
+                guard let contact = store.contacts.first(where: { $0.name == name }) else { return }
+                _ = try await store.client.sendText(to: contact.publicKey.prefix(6), text: wire)
+            case .channel(let slot):
+                try await store.client.sendChannelText(channel: slot, text: wire)
+            }
+            let mine = Reaction(emoji: emoji, sender: nil)
+            if store.chats[chat]?.indices.contains(index) == true, !(store.chats[chat]![index].reactions.contains(mine)) {
+                store.chats[chat]![index].reactions.append(mine)
+                store.saveHistory()
             }
         }
     }
@@ -822,7 +933,9 @@ public final class MeshStore {
                 case .outgoing(.delivered): status = "delivered"
                 case .outgoing(.notSent(let reason)): status = "not sent: " + reason
                 }
-                stored.append(.init(chat: key, sender: sender, text: m.text, status: status, sentAt: m.sentAt, receivedAt: m.receivedAt))
+                stored.append(.init(
+                    chat: key, sender: sender, text: m.text, status: status, sentAt: m.sentAt, receivedAt: m.receivedAt,
+                    reactions: m.reactions.isEmpty ? nil : m.reactions.map { .init(emoji: $0.emoji, sender: $0.sender) }))
             }
         }
         stored.sort { ($0.receivedAt ?? $0.sentAt ?? .distantPast) < ($1.receivedAt ?? $1.sentAt ?? .distantPast) }
@@ -852,6 +965,8 @@ public final class MeshStore {
             var message = ChatMessage(direction: direction, text: m.text)
             message.sentAt = m.sentAt
             message.receivedAt = m.receivedAt
+            message.reactions = (m.reactions ?? []).map { Reaction(emoji: $0.emoji, sender: $0.sender) }
+            if m.sender != nil { message.pendingReaction = Reactions.parse(m.text, inChannel: chat.isChannel) }
             chats[chat, default: []].append(message)
         }
         saveHistory()  // drops what expired
@@ -1739,7 +1854,7 @@ public final class MeshStore {
             if let hops = details.hops { noteHops("name:" + sender, hops: hops, kind: .message, key: nil) }
             var message = ChatMessage(direction: .incoming(sender: sender), text: m.text, details: details)
             message.sentAt = Date(timeIntervalSince1970: TimeInterval(m.timestamp))
-            append(message, to: .contact(sender))
+            receiveMessage(message, in: .contact(sender))
         case .channelMessage(let m):
             // Channel text is "<sender>: <message>" (firmware BaseChatMesh.cpp:523).
             let parts = m.text.split(separator: ":", maxSplits: 1)
@@ -1751,7 +1866,7 @@ public final class MeshStore {
             if let hops = details.hops { noteHops("name:" + sender, hops: hops, kind: .message, key: nil) }
             var message = ChatMessage(direction: .incoming(sender: sender), text: text, details: details)
             message.sentAt = Date(timeIntervalSince1970: TimeInterval(m.timestamp))
-            append(message, to: .channel(m.channel))
+            receiveMessage(message, in: .channel(m.channel))
         default:
             break
         }

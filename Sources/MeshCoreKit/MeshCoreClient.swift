@@ -152,11 +152,14 @@ public actor MeshCoreClient {
     }
 
     /// Returns the expected ack code for delivery confirmation.
-    public func sendText(to recipientPrefix: Data, text: String) async throws -> UInt32 {
-        let command = Command.sendText(type: .plain, attempt: 0, timestamp: clock(), recipientPrefix: recipientPrefix, text: text)
-        return try await single(command) {
+    /// Returns the ack code the radio expects and the timestamp sent with the message.
+    public func sendText(to recipientPrefix: Data, text: String) async throws -> (ack: UInt32, timestamp: UInt32) {
+        let timestamp = clock()
+        let command = Command.sendText(type: .plain, attempt: 0, timestamp: timestamp, recipientPrefix: recipientPrefix, text: text)
+        let ack: UInt32 = try await single(command) {
             if case .sent(_, let ack, _) = $0 { ack } else { nil }
         }
+        return (ack, timestamp)
     }
 
     /// Returns the timestamp sent with the message (it is part of the encrypted packet).

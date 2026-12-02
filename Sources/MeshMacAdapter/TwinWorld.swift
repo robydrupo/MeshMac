@@ -20,7 +20,7 @@ public final class TwinWorld: SpecWorld {
         let clock = self.clock
         twin = RadioTwin(clock: clock)
         transport = MockTransport(twin: twin, tracker: tracker)
-        client = MeshCoreClient(transport: transport, tracker: tracker, clock: { RadioTwin.now })
+        client = MeshCoreClient(transport: transport, tracker: tracker, clock: { clock.seconds })
         store = MeshStore(client: client, tracker: tracker, history: history, now: { clock.date })
     }
 
@@ -31,7 +31,7 @@ public final class TwinWorld: SpecWorld {
         try await settle()
         let clock = self.clock
         transport = MockTransport(twin: twin, tracker: tracker)
-        client = MeshCoreClient(transport: transport, tracker: tracker, clock: { RadioTwin.now })
+        client = MeshCoreClient(transport: transport, tracker: tracker, clock: { clock.seconds })
         store = MeshStore(client: client, tracker: tracker, history: history, now: { clock.date })
         twin.isVisible = true
         store.connect(to: twin.deviceName)
@@ -68,6 +68,7 @@ public final class TwinWorld: SpecWorld {
         case .opensSpotFinder: store.openSpotFinder()
         case .pings(let name): store.ping(name)
         case .repliesTo(let name): store.reply(to: name)
+        case .reactsTo(let sender, let text, let emoji): store.react(to: sender, text: text, emoji: emoji)
         case .opensRadioSettings: store.readRadioSettings()
         case .applies(let change): store.apply(Self.change(change))
         case .appliesTogether(let changes): store.apply(changes.map(Self.change))
@@ -114,7 +115,12 @@ public final class TwinWorld: SpecWorld {
         if !settled { throw SetupError("the app did not settle within 2 s (work still in flight)") }
     }
 
+    /// The projection's lines; a newline inside a line is printed as `\n` (Specs/README.md).
     public func project(_ projection: Projection) async -> [String] {
+        await lines(projection).map { $0.replacingOccurrences(of: "\n", with: "\\n") }
+    }
+
+    private func lines(_ projection: Projection) async -> [String] {
         switch projection {
         case .status: Printers.status(store)
         case .devices: Printers.devices(store)
@@ -161,6 +167,10 @@ public final class TwinWorld: SpecWorld {
         case .messageDetails(.channel(let name)):
             (try? channelChat(name)).map { Printers.messageDetails(store, $0) } ?? ["(no channel named \(name))"]
         case .chat(.contact(let name)): Printers.chat(store, .contact(name))
+        case .reactions(.publicChannel): Printers.reactions(store, .publicChannel)
+        case .reactions(.contact(let name)): Printers.reactions(store, .contact(name))
+        case .reactions(.channel(let name)):
+            (try? channelChat(name)).map { Printers.reactions(store, $0) } ?? ["(no channel named \(name))"]
         case .radioReceives: twin.received
         case .frameLog: Printers.frameLog(store, since: frameLogMark)
         case .reception: Printers.reception(store)

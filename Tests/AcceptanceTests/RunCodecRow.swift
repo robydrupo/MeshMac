@@ -32,6 +32,10 @@ func runCodecRow(file: String, line: Int) async {
     let actualMeaning: String
     let reencoded: Data
     do {
+        if file == "reactions.md", ["channel text", "direct text"].contains(row["direction"]) {
+            runReactionTextRow(row: row, bytes: bytes, file: file, line: line, here: here)
+            return
+        }
         switch row["direction"] {
         case "app→radio":
             let command = try FrameCodec.decodeCommand(bytes)
@@ -46,6 +50,9 @@ func runCodecRow(file: String, line: Int) async {
             return
         case "channel text":
             runChannelTextRow(row: row, bytes: bytes, file: file, line: line, here: here)
+            return
+        case "reaction code":
+            runReactionCodeRow(row: row, bytes: bytes, file: file, line: line, here: here)
             return
         case "on air":
             let packet = try FrameCodec.decodePacket(bytes)
@@ -108,6 +115,45 @@ private func runChannelTextRow(row: MarkdownTable.Row, bytes: Data, file: String
         let diff = Comparator.diff(expected: cells, actual: Comparator.cells(actual))
         let message = "\(file):\(line): \(row["case"]): decryption does not match (- expected, + actual):\n\(diff)"
         Issue.record(Comment(rawValue: message), sourceLocation: here)
+    }
+}
+
+/// `reaction code  text="<t>"  timestamp=<n>  code=<c>`: `hex` must be the text + timestamp; the code is computed.
+private func runReactionCodeRow(row: MarkdownTable.Row, bytes: Data, file: String, line: Int, here: SourceLocation) {
+    let cells = Comparator.cells(row["meaning"])
+    func field(_ key: String) -> String? { cells.first { $0.hasPrefix(key + "=") }.map { String($0.dropFirst(key.count + 1)) } }
+    guard cells.first == "reaction code", let quoted = field("text"), quoted.count >= 2, quoted.hasPrefix("\""),
+          quoted.hasSuffix("\""), let timestamp = field("timestamp").flatMap(UInt32.init)
+    else {
+        Issue.record("\(file):\(line): meaning must be reaction code  text=\"…\"  timestamp=<n>  code=<code>", sourceLocation: here)
+        return
+    }
+    let text = String(quoted.dropFirst().dropLast())
+    var input = Data(text.utf8)
+    withUnsafeBytes(of: timestamp.littleEndian) { input.append(contentsOf: $0) }
+    if input != bytes {
+        Issue.record("\(file):\(line): \(row["case"]): hex is not text + timestamp\n- \(row["hex"])\n+ \(hexString(input))", sourceLocation: here)
+    }
+    let actual = "reaction code  text=\"\(text)\"  timestamp=\(timestamp)  code=\(Reactions.code(text: text, timestamp: timestamp))"
+    if Comparator.cells(actual) != cells {
+        let diff = Comparator.diff(expected: cells, actual: Comparator.cells(actual))
+        Issue.record(Comment(rawValue: "\(file):\(line): \(row["case"]): reaction code differs (- expected, + actual):\n\(diff)"), sourceLocation: here)
+    }
+}
+
+/// A received message's text (`hex`, UTF-8) read as a reaction: `reaction  emoji=…  [to=…]  code=…` or `not a reaction`.
+private func runReactionTextRow(row: MarkdownTable.Row, bytes: Data, file: String, line: Int, here: SourceLocation) {
+    guard let text = String(data: bytes, encoding: .utf8) else {
+        Issue.record("\(file):\(line): hex is not UTF-8", sourceLocation: here)
+        return
+    }
+    let actual = Reactions.parse(text, inChannel: row["direction"] == "channel text").map {
+        "reaction  emoji=\($0.emoji)  " + ($0.to.map { "to=\($0)  " } ?? "") + "code=\($0.code)"
+    } ?? "not a reaction"
+    let expected = Comparator.cells(row["meaning"])
+    if Comparator.cells(actual) != expected {
+        let diff = Comparator.diff(expected: expected, actual: Comparator.cells(actual))
+        Issue.record(Comment(rawValue: "\(file):\(line): \(row["case"]): reading differs (- expected, + actual):\n\(diff)"), sourceLocation: here)
     }
 }
 

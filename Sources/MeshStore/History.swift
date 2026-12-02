@@ -15,6 +15,27 @@ public struct HistorySnapshot: Codable, Sendable, Equatable {
         public var status: String?
         public var sentAt: Date?
         public var receivedAt: Date?
+        /// Reactions under this message (absent in files written before reactions existed).
+        public var reactions: [Reaction]?
+
+        public init(
+            chat: String, sender: String?, text: String, status: String?, sentAt: Date?, receivedAt: Date?,
+            reactions: [Reaction]? = nil
+        ) {
+            self.chat = chat
+            self.sender = sender
+            self.text = text
+            self.status = status
+            self.sentAt = sentAt
+            self.receivedAt = receivedAt
+            self.reactions = reactions
+        }
+    }
+
+    /// An emoji and who sent it (nil = me).
+    public struct Reaction: Codable, Sendable, Equatable {
+        public var emoji: String
+        public var sender: String?
     }
 
     public var messages: [Message]

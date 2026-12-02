@@ -231,6 +231,12 @@ private struct Parser {
         if text == "opens spot finder" { return .opensSpotFinder }
         if let name = suffix(text, after: "pings ") { return .pings(name) }
         if let name = suffix(text, after: "replies to ") { return .repliesTo(name) }
+        if let args = suffix(text, after: "reacts to ") {
+            let tokens = try tokenize(args, line: line)
+            guard tokens.count == 4, !tokens[0].isQuoted, tokens[1].isQuoted, tokens[2].text == "with", !tokens[3].isQuoted
+            else { throw error(line, "expected reacts to <sender> \"<text>\" with <emoji>: \(text)") }
+            return .reactsTo(sender: tokens[0].text, text: tokens[1].text, emoji: tokens[3].text)
+        }
         if let name = suffix(text, after: "picks ") { return .picks(name) }
         if text == "sends the draft" { return .sendsDraft }
         if text == "opens radio settings" { return .opensRadioSettings }
@@ -417,6 +423,9 @@ private struct Parser {
             if let name = suffix(text, after: "node ") { return .node(name) }
             if let name = suffix(text, after: "radio setting ") { return .radioSetting(name) }
             if let name = suffix(text, after: "region check ") { return .regionCheck(name) }
+            if text == "reactions public channel" { return .reactions(.publicChannel) }
+            if let name = suffix(text, after: "reactions channel ") { return .reactions(.channel(name)) }
+            if let name = suffix(text, after: "reactions ") { return .reactions(.contact(name)) }
             if text == "mentions of me public channel" { return .mentionsOfMe(.publicChannel) }
             if let name = suffix(text, after: "mentions of me channel ") { return .mentionsOfMe(.channel(name)) }
             if let name = suffix(text, after: "mentions of me ") { return .mentionsOfMe(.contact(name)) }
@@ -452,7 +461,9 @@ private struct Parser {
 
         func flush() {
             if !currentText.isEmpty || wasQuoted {
-                tokens.append(Token(text: currentText, isQuoted: wasQuoted))
+                // `\n` inside quoted text is a newline (Specs/README.md).
+                let text = wasQuoted ? currentText.replacingOccurrences(of: "\\n", with: "\n") : currentText
+                tokens.append(Token(text: text, isQuoted: wasQuoted))
             }
             currentText = ""
             wasQuoted = false
