@@ -29,7 +29,11 @@ struct ContentView: View {
             }
         }
         .inspector(isPresented: $showFrameLog) {
-            VStack(spacing: 0) {
+            Group {
+                if inspectorTab == 0 { PacketsView(store: store) } else { FrameLogView(store: store) }
+            }
+            .frame(maxHeight: .infinity)
+            .safeAreaInset(edge: .top, spacing: 0) {
                 Picker("", selection: $inspectorTab) {
                     Text("Packets").tag(0)
                     Text("Frames").tag(1)
@@ -37,7 +41,6 @@ struct ContentView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .padding(8)
-                if inspectorTab == 0 { PacketsView(store: store) } else { FrameLogView(store: store) }
             }
             .inspectorColumnWidth(min: 320, ideal: 420, max: 700)
         }

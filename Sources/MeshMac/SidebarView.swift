@@ -9,14 +9,8 @@ struct SidebarView: View {
     @State private var contactType: ContactType?
 
     var body: some View {
-        // Header at its natural height, list below taking the rest; anchored to the top.
-        VStack(spacing: 0) {
-            ConnectionPanel(store: store)
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-            Divider()
-            // Ages ("3 min ago") are recomputed every 30 s.
+        // The list fills the column; the connection header is pinned above it (the list makes room for it,
+        // whatever its height), the standard way to put a header over a scrolling list.
             TimelineView(.periodic(from: .now, by: 30)) { timeline in
             List(selection: $selection) {
                 Section("Channels") {
@@ -76,9 +70,14 @@ struct SidebarView: View {
             }
             .listStyle(.sidebar)
             }
-            .frame(maxHeight: .infinity)
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    ConnectionPanel(store: store)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Divider()
+                }
+            }
     }
 }
 

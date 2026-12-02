@@ -11,17 +11,6 @@ struct FrameLogView: View {
     @State private var selection: FrameLogEntry.ID?
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                TextField("Filter", text: $filter)
-                    .textFieldStyle(.roundedBorder)
-                Toggle("Hide RX log", isOn: $hideRxLog)
-                    .toggleStyle(.checkbox)
-                    .help("Hide LOG_RX_DATA: one per packet the radio hears")
-                Button("Clear") { store.clearFrameLog() }
-            }
-            .padding(8)
-            Divider()
             ScrollViewReader { proxy in
                 List(entries, selection: $selection) { entry in
                     FrameLogRow(entry: entry).id(entry.id)
@@ -32,12 +21,23 @@ struct FrameLogView: View {
                     if let last = entries.last { proxy.scrollTo(last.id, anchor: .bottom) }
                 }
             }
-            Divider()
-            Text("\(entries.count) of \(store.frameLog.count) frames · in memory only")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(6)
-        }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack {
+                    TextField("Filter", text: $filter)
+                        .textFieldStyle(.roundedBorder)
+                    Toggle("Hide RX log", isOn: $hideRxLog)
+                        .toggleStyle(.checkbox)
+                        .help("Hide LOG_RX_DATA: one per packet the radio hears")
+                    Button("Clear") { store.clearFrameLog() }
+                }
+                .padding(8)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Text("\(entries.count) of \(store.frameLog.count) frames · in memory only")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(6)
+            }
     }
 
     private var entries: [FrameLogEntry] {

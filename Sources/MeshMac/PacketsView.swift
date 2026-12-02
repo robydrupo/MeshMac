@@ -9,10 +9,6 @@ struct PacketsView: View {
 
     var body: some View {
         let packets = store.packets().reversed().filter { filter.isEmpty || $0.text.localizedCaseInsensitiveContains(filter) }
-        VStack(spacing: 0) {
-            TextField("Filter (e.g. advert, Rocca, scoped)", text: $filter)
-                .textFieldStyle(.roundedBorder)
-                .padding(8)
             List(packets) { packet in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
@@ -37,7 +33,13 @@ struct PacketsView: View {
                     if let view = store.pathView(ofPacket: packet.id) { PathPanel(view: view) }
                 }
             }
-            Text("\(packets.count) packets · in memory only").font(.caption).foregroundStyle(.secondary).padding(6)
-        }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                TextField("Filter (e.g. advert, Rocca, scoped)", text: $filter)
+                    .textFieldStyle(.roundedBorder)
+                    .padding(8)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Text("\(packets.count) packets · in memory only").font(.caption).foregroundStyle(.secondary).padding(6)
+            }
     }
 }
