@@ -124,7 +124,7 @@ THEN <projection>                  # expected text, compared line by line
 | `spot finder` | `noise floor  <dBm> dBm  <rating>`, `best repeater  <name>  SNR <x>  margin <m> dB` or `best repeater  none heard`, `repeaters heard  <n> in the last 5 min`, `packets  <n> received  <e> with errors [(<x>%)]` (since opened; share shown when anything was received) |
 | `ping` | `waiting for <name>`, `no answer from <name>`, `<name> can't be pinged: …`, or `<name> answered  round trip <s> s` then `<from> → <to>  SNR <x>` per hop |
 | `draft` | the open chat's message box, without trailing spaces (empty = nothing) |
-| `reactions <contact>` / `reactions public channel` / `reactions channel <name>` | the `chat` lines, each followed by its reactions: `  <emoji> <names>` groups joined by ` · `, in order of arrival (`me` = mine); messages without reactions are printed as in `chat` |
+| `reactions <contact>` / `reactions public channel` / `reactions channel <name>` | each message as `> <text>` (mine) or `< <sender>: <text>`, without status, followed by its reactions: `  <emoji> <names>` groups joined by ` · ` (names joined by `, `), in order of arrival (`me` = mine); reaction notes as in `chat` |
 | `mention suggestions` | names for the `@…` being typed: people who wrote in the open chat (most recent first), then contacts (by name) |
 | `mentions of me <contact>` / `public channel` / `channel <name>` | `<sender>: <text>` for messages mentioning my radio's name as `@[name]` |
 | `radio settings` | `<setting>  <value>  [ok \| suggest …: <why> \| note: …]`: frequency, bandwidth, spreading factor, coding rate, transmit power, airtime limit, path hash size, auto-add contacts, contacts, location sharing, default region, battery |
