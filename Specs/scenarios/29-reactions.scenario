@@ -1,0 +1,127 @@
+# Reactions: the convention shared by MeshCore One, MeshCore Open and PommeCore
+# (https://github.com/Avi0n/MeshCoreOne/blob/main/docs/Reactions.md). A reaction is an ordinary text message:
+#   channel: "@[<sender of the target>]<emoji>\n<code>"   (older apps: "<emoji>@[<sender>]\n<code>")
+#   direct:  "<emoji>\n<code>"
+# <code> identifies the target: SHA-256(UTF-8 body + sender timestamp, 4 bytes little-endian), first 5 bytes,
+# Crockford Base32, lowercase (Specs/codec/reactions.md). The body is the text after "<name>: ".
+# A matched reaction is shown under its message, not as a message. The same reaction heard twice counts once.
+# One that matches nothing (yet) shows as a short note; if its message arrives later, it moves there.
+# All messages here are sent at the twin's fixed time, 2026-01-01 00:00 UTC (1767225600).
+# "\n" inside quoted text is a newline.
+
+SCENARIO Someone's reaction shows under the message
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+WHEN radio channel message from=Luca "@[Marco]👍\nj43vgphk"
+THEN chat public channel
+  < Marco: ciao
+THEN reactions public channel
+  < Marco: ciao  👍 Luca
+
+SCENARIO Reactions to my message show under it
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello"
+WHEN radio channel message from=Luca "@[MeshCore-Base]❤️\nxdjh9p5b"
+WHEN radio channel message from=Sara "@[MeshCore-Base]👍\nxdjh9p5b"
+THEN reactions public channel
+  > hello  ❤️ Luca · 👍 Sara
+
+SCENARIO The older emoji-first order is understood too
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+WHEN radio channel message from=Luca "👍@[Marco]\nj43vgphk"
+THEN reactions public channel
+  < Marco: ciao  👍 Luca
+
+SCENARIO The same reaction heard twice counts once
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+WHEN radio channel message from=Luca "@[Marco]👍\nj43vgphk"
+WHEN radio channel message from=Luca "@[Marco]👍\nj43vgphk"
+THEN reactions public channel
+  < Marco: ciao  👍 Luca
+
+SCENARIO A reaction to a message the app does not have shows as a note
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Luca "@[Marco]👍\nj43vgphk"
+THEN chat public channel
+  < Luca reacted 👍 to a message from Marco that is not here
+
+SCENARIO A reaction that arrives before its message moves to it
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Luca "@[Marco]👍\nj43vgphk"
+WHEN radio channel message from=Marco "ciao"
+THEN chat public channel
+  < Marco: ciao
+THEN reactions public channel
+  < Marco: ciao  👍 Luca
+
+SCENARIO The code depends on when the message was sent
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN time passes 1 min
+WHEN radio channel message from=Marco "ciao"
+WHEN radio channel message from=Luca "@[Marco]👍\nj43vgphk"
+THEN chat public channel
+  < Marco: ciao
+  < Luca reacted 👍 to a message from Marco that is not here
+
+SCENARIO Text that only starts with an emoji is a normal message
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+WHEN radio channel message from=Luca "👍 anche io"
+THEN chat public channel
+  < Marco: ciao
+  < Luca: 👍 anche io
+
+SCENARIO A reaction in a direct message
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=companion path=1
+GIVEN app connected
+WHEN user opens chat Rocca
+WHEN user sends "hello"
+WHEN radio message from=Rocca "👍\nxdjh9p5b"
+THEN reactions Rocca
+  > hello  👍 Rocca
+
+SCENARIO Reacting in a channel sends the shared format
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+WHEN user opens chat public channel
+WHEN user reacts to Marco "ciao" with 👍
+THEN radio receives
+  send_channel  channel=public  "@[Marco]👍\nj43vgphk"
+THEN reactions public channel
+  < Marco: ciao  👍 me
+
+SCENARIO Reacting in a direct message sends the short format
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=companion path=1
+GIVEN app connected
+WHEN radio message from=Rocca "ci sei?"
+WHEN user opens chat Rocca
+WHEN user reacts to Rocca "ci sei?" with 👍
+THEN radio receives
+  send_text  to=Rocca  "👍\nn0vnbqjp"
+THEN reactions Rocca
+  < Rocca: ci sei?  👍 me

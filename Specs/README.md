@@ -49,6 +49,7 @@ THEN <projection>                  # expected text, compared line by line
 - Columns in projections are separated by **two or more spaces**.
 - `*` in a cell = any value (useful for hardware tests).
 - Lines starting with `#` are comments.
+- `\n` inside quoted text is a newline (e.g. a reaction `"@[Marco]👍\nj43vgphk"`), in arguments and expected lines.
 - A `THEN` with no lines means "empty" (e.g. the radio receives nothing, no neighbours).
 
 ### User actions
@@ -65,6 +66,7 @@ THEN <projection>                  # expected text, compared line by line
 | `types` | `"<text>"` (appends to the open chat's message box) |
 | `picks` | `<name>` (chooses a mention suggestion) |
 | `sends the draft` | — (sends the message box and empties it) |
+| `reacts to` | `<sender> "<text>" with <emoji>` (on that message in the open chat; `me` for my own messages) |
 | `pings` | `<name>` (a trace along its route and back; the app asks for confirmation first) |
 | `opens radio settings` | — (reads the radio's settings; nothing is changed) |
 | `applies` | a confirmed change: `airtime limit <p>%`, `location sharing on\|off`, `transmit power <n> dBm`, `auto-add all` or `auto-add <companions,repeaters,rooms,sensors> up to <n> hops`, `path hash size <n> byte(s)`, `default region <name>\|none` |
@@ -104,7 +106,7 @@ THEN <projection>                  # expected text, compared line by line
 | `contacts` | `<name>  <type>  path <n \| unknown>` (sorted by name). `path` = hops of the route the radio uses to reach the contact, `unknown` if it has none. Adverts do not change it. |
 | `neighbours` | `<name>  <type>  SNR <x>`: contacts whose **last advert** arrived with 0 hops, with that advert's SNR (sorted by SNR descending) |
 | `channels` | `<slot>  <name>` for each channel slot in use, in slot order |
-| `chat <contact>` / `chat public channel` / `chat channel <name>` | `> <text>  [sent\|delivered]` for mine, `< <sender>: <text>` for others. Public messages of mine add who passed them on: `[sent, repeated by <names>]` (first repeater on each copy's path, sorted; `A or B?` when an ID matches several; `an unknown repeater` when it matches none), or `[sent, no repeat heard here]` after 1 min without a copy heard by my radio |
+| `chat <contact>` / `chat public channel` / `chat channel <name>` | `> <text>  [sent\|delivered]` for mine, `< <sender>: <text>` for others. Public messages of mine add who passed them on: `[sent, repeated by <names>]` (first repeater on each copy's path, sorted; `A or B?` when an ID matches several; `an unknown repeater` when it matches none), or `[sent, no repeat heard here]` after 1 min without a copy heard by my radio. Reactions (Specs/codec/reactions.md) are not chat lines: matched ones are shown by `reactions`; one whose message is not in the chat is `< <sender> reacted <emoji> to a message from <name> that is not here` |
 | `radio receives` | commands sent to the radio since the last `WHEN`, one per line, with semantic names (e.g. `send_text  to=Rocca  "hi"`). The codec maps names to the official spec codes. |
 | `reception` | `heard  <n> packets in the last 10 min`, then `last  <age>  SNR <x>` or `last  never`, then any `warning  …` lines (60 min of silence; frequency, bandwidth or spreading factor different from EU/UK Narrow 869.618 MHz / 62.5 kHz / SF8) |
 | `last heard` | `<name>  <age>` per contact (sorted by name): when the radio last heard it (advert, message or route). Editing a contact from a phone app also refreshes it. |
@@ -122,6 +124,7 @@ THEN <projection>                  # expected text, compared line by line
 | `spot finder` | `noise floor  <dBm> dBm  <rating>`, `best repeater  <name>  SNR <x>  margin <m> dB` or `best repeater  none heard`, `repeaters heard  <n> in the last 5 min`, `packets  <n> received  <e> with errors [(<x>%)]` (since opened; share shown when anything was received) |
 | `ping` | `waiting for <name>`, `no answer from <name>`, `<name> can't be pinged: …`, or `<name> answered  round trip <s> s` then `<from> → <to>  SNR <x>` per hop |
 | `draft` | the open chat's message box, without trailing spaces (empty = nothing) |
+| `reactions <contact>` / `reactions public channel` / `reactions channel <name>` | the `chat` lines, each followed by its reactions: `  <emoji> <names>` groups joined by ` · `, in order of arrival (`me` = mine); messages without reactions are printed as in `chat` |
 | `mention suggestions` | names for the `@…` being typed: people who wrote in the open chat (most recent first), then contacts (by name) |
 | `mentions of me <contact>` / `public channel` / `channel <name>` | `<sender>: <text>` for messages mentioning my radio's name as `@[name]` |
 | `radio settings` | `<setting>  <value>  [ok \| suggest …: <why> \| note: …]`: frequency, bandwidth, spreading factor, coding rate, transmit power, airtime limit, path hash size, auto-add contacts, contacts, location sharing, default region, battery |
