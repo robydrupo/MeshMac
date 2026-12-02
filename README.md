@@ -30,6 +30,17 @@ written in Swift and SwiftUI.
 **Command-line tool** `meshcore-cli-swift` (read-only: it never transmits or changes settings):
 `scan`, `info`, `check` (settings, keys, packets heard), `channels`, `verify` (decode every frame, write verdicts only).
 
+## Compatibility
+
+- **Radios:** any MeshCore radio running the **companion firmware, BLE variant**. All boards run the same companion
+  code (about 90 board variants), and both chip families (ESP32, nRF52) expose the same Bluetooth service, so the
+  board should not matter. Tested on a Heltec V4 with firmware 1.18.
+- **Firmware versions:** MeshMac needs companion firmware **1.4 or later**. Features added later are hidden or
+  explained on older radios: battery (1.7.1), airtime limit (1.7.3), discovery and live readings (1.10), path hash
+  size (1.14), default region (1.15). Details: [`docs/architecture.md`](docs/architecture.md#4a-capabilities-firmware-versions).
+- **Not supported:** the USB or Wi-Fi companion variants (same commands, different connection; possible future work),
+  repeater and room-server firmware, Meshtastic.
+
 ## Requirements
 
 - macOS 14 or later, Xcode 16 or later (Swift 6).

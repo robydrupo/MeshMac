@@ -1,6 +1,6 @@
 # MeshMac — Architecture
 
-Status: approved direction (2026-12-01). Complements `CLAUDE.md` (rules) and `docs/testing.md` (test design).
+Status: current (v0.1, December 2026). Complements `CLAUDE.md` (rules) and `docs/testing.md` (test design).
 Diagrams are [Mermaid](https://mermaid.js.org): they render on GitHub, in VS Code
 (with the "Markdown Preview Mermaid Support" extension), and in most Markdown editors.
 
@@ -14,7 +14,7 @@ Diagrams are [Mermaid](https://mermaid.js.org): they render on GitHub, in VS Cod
 
 ```mermaid
 flowchart TB
-    subgraph App["MeshMac.app (Xcode project, step 5)"]
+    subgraph App["MeshMac.app (built by scripts/make-app.sh)"]
         UI["SwiftUI views<br/>NavigationSplitView"]
     end
 
@@ -44,12 +44,13 @@ flowchart TB
 | `SpecKit` | Generic Tests-as-Data engine: parser, scenario model, comparator, runner, test generator | — |
 | `MeshMacAdapter` | The only bridge from scenarios to the app: `TwinWorld`, printers, `RadioTwin`, `MockTransport` | SpecKit, MeshStore |
 | `AcceptanceTests` | One generated test per scenario (build plugin `AcceptanceTestsGenerator`) | MeshMacAdapter |
-| `meshcore-cli-swift` | BLE connect, device info, contacts, `record` captures | MeshCoreKit |
-| `MeshMac` (executable, now) | SwiftUI UI only, no protocol logic. Development build: SwiftPM executable with embedded Info.plist, no sandbox | MeshStore |
-| `MeshMac.app` (later) | The same UI in a sandboxed Xcode app project (entitlements, notifications) | MeshStore |
+| `meshcore-cli-swift` | Read-only tool: `scan`, `info`, `check`, `channels`, `verify` (verdicts only) | MeshCoreKit |
+| `MeshMac` | SwiftUI UI only, no protocol logic: chats, Signal window, Settings (⌘,), Packets and frames, node details | MeshStore |
+| `MeshStoreTests` | Unit tests: history encryption, chat presentation, contact filters | MeshStore |
 
-The app lives in a small Xcode project that imports the package, because SwiftPM alone cannot
-produce a sandboxed `.app` with entitlements (`com.apple.security.device.bluetooth`).
+`scripts/make-app.sh` turns the `MeshMac` executable into a signed, sandboxed `MeshMac.app`
+(`packaging/`: Info.plist, icon, entitlements for App Sandbox, Bluetooth and outgoing network for map tiles).
+No separate Xcode project is needed; `Package.swift` opens directly in Xcode.
 
 ## 3. Layers and data flow
 
@@ -83,7 +84,7 @@ flowchart LR
 - The only source of truth for UI and printers.
 - Holds connection state, contacts, neighbours, chats and per-message status.
 
-## 4. Startup sequence (to be confirmed against spec + captures)
+## 4. Startup sequence
 
 ```mermaid
 sequenceDiagram
@@ -94,16 +95,39 @@ sequenceDiagram
     C->>R: app start
     R-->>C: self info (name, public key, radio params)
     C->>R: device query
-    R-->>C: device info (firmware, ...)
+    R-->>C: device info (protocol version, model, ...)
+    Note over C: refuse firmware older than protocol 3 (1.4)
+    C->>R: get device time
+    R-->>C: radio clock (ages of "last heard")
     C->>R: get contacts
-    R-->>C: contacts start
-    R-->>C: contact × N
-    R-->>C: end of contacts
-    C->>R: sync next message (until none left)
-    C-->>S: connected + device + contacts
+    R-->>C: contacts start, contact × N, end of contacts
+    C-->>S: connected radio
+    S->>R: get channel 0…max (names and keys, kept in memory)
+    S->>R: get stats radio (if protocol ≥ 8: airtime baseline)
+    S->>R: sync next message (until none left)
 ```
 
-Exact command names and codes are filled in from the spec and the first captures. Nothing above is a byte-level claim.
+Byte layouts and sources for every step are in `Specs/codec/frames.md`.
+
+## 4a. Capabilities (firmware versions)
+
+The radio reports its companion protocol version in DEVICE_INFO (`FIRMWARE_VER_CODE`). `Capabilities` maps it to
+the features MeshMac may use; the version of each feature is the first companion release containing its commands
+(from the firmware history). The app never sends a command the radio does not know (older firmware answers
+`ERR_CODE_UNSUPPORTED_CMD`), and the UI explains what an older radio lacks.
+
+| Feature | Protocol | First release |
+|---|---|---|
+| Minimum: messages with SNR, ping (trace), device clock | 3 | 1.4.0 |
+| Location sharing, auto-add on/off | 4 | 1.5.0 |
+| Battery | 6 | 1.7.1 |
+| Airtime limit | 7 | 1.7.3 |
+| Discovery, airtime/noise/packet stats, auto-add rules | 8 | 1.10–1.12 |
+| Path hash size | 10 | 1.14.0 |
+| Default region (flood scope) | 11 | 1.15.0 |
+
+Board-specific facts the protocol does not report are handled by model name ("board quirks"): the Heltec V4's
+low-noise amplifier (about +18 dB on noise floor and RSSI) is subtracted for display and rating.
 
 ## 5. Connection state machine
 
@@ -160,3 +184,16 @@ On the wire the ack is matched by an ack code returned when sending, not by text
    direct (received message).
 6. **Queued messages**: `SYNC_NEXT_MESSAGE` removes a message from the radio's queue. Tools that only
    observe (e.g. `verify`) must not call it.
+7. **Recognising my own packets without decrypting others'**: channel text is AES-128-ECB with a 2-byte
+   HMAC-SHA256 MAC (`Utils.cpp:85-145`). The app re-encrypts what it sent (or what the radio delivered) and compares
+   bytes with packets heard: copies of my messages ("repeated by"), the packet of a received message (its path).
+   Adverts carry the sender's key in clear, so copies of my flood advert are matched by key.
+8. **Paths**: each repeater appends its ID (first 1–3 bytes of its key) to a flood packet's path
+   (`Mesh.cpp:348-349`): the first ID heard me, the last is the one I heard. Direct-routed packets consume their path.
+9. **Regions**: a region-scoped packet carries a 2-byte transport code, HMAC-SHA256 of the payload keyed with
+   SHA-256("#<region>")[:16] (`TransportKeyStore.cpp`, `RegionMap.cpp`). The app checks candidate regions against
+   the codes it hears.
+10. **Frame size**: the radio hands a message to the app in at most 176 bytes (`MAX_FRAME_SIZE`); longer channel
+    texts arrive truncated.
+11. **Settings**: setters answer `OK`; `SET_OTHER_PARAMS` sets four options at once, so changes are applied one after
+    another, each from values read back after the previous one.
