@@ -308,6 +308,12 @@ import Testing
         ])
     }
 
+    @Test func firmwareVocabulary() throws {
+        let s = try parse("SCENARIO x\nGIVEN radio\n  device name=A key=a1 firmware=8\nTHEN capabilities\n")[0]
+        #expect(s.radio?.device?.firmware == 8)
+        #expect(s.steps.map(\.kind) == [.then(.capabilities, expected: [])])
+    }
+
     @Test func advertEchoVocabulary() throws {
         let s = try parse("SCENARIO x\nWHEN radio hears my advert via=Rocca,Colle\nTHEN advert status\n")[0]
         #expect(s.steps.map(\.kind) == [.radio(.hearsMyAdvert(via: ["Rocca", "Colle"])), .then(.advertStatus, expected: [])])

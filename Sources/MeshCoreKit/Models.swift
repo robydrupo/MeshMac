@@ -67,6 +67,8 @@ public struct DeviceInfo: Sendable, Equatable {
     public var nodeName: String
     public var publicKey: [UInt8]
     public var radio: RadioParameters?
+    /// Companion protocol version (DEVICE_INFO), which decides the features available.
+    public var capabilities = Capabilities(protocolVersion: Capabilities.minimum)
     /// Board model (DEVICE_INFO), e.g. `Heltec V4 OLED`.
     public var model: String?
     /// From SELF_INFO / DEVICE_INFO, for the settings panel.
@@ -97,17 +99,18 @@ public struct DeviceInfo: Sendable, Equatable {
 }
 
 /// Settings read with GET_TUNING_PARAMS, GET_AUTOADD_CONFIG, GET_DEFAULT_FLOOD_SCOPE and GET_BATT_AND_STORAGE.
+/// nil fields: the radio's firmware does not support reading them (see `Capabilities`).
 public struct RadioSettingsReport: Sendable, Equatable {
-    public var rxDelay: Double
-    public var airtimeFactor: Double
-    public var autoAddConfig: UInt8
-    public var autoAddMaxHops: UInt8
+    public var rxDelay: Double?
+    public var airtimeFactor: Double?
+    public var autoAddConfig: UInt8?
+    public var autoAddMaxHops: UInt8?
     public var defaultScope: String?
-    public var batteryMillivolts: UInt16
+    public var batteryMillivolts: UInt16?
 
     public init(
-        rxDelay: Double, airtimeFactor: Double, autoAddConfig: UInt8, autoAddMaxHops: UInt8, defaultScope: String?,
-        batteryMillivolts: UInt16
+        rxDelay: Double? = nil, airtimeFactor: Double? = nil, autoAddConfig: UInt8? = nil, autoAddMaxHops: UInt8? = nil,
+        defaultScope: String? = nil, batteryMillivolts: UInt16? = nil
     ) {
         self.rxDelay = rxDelay
         self.airtimeFactor = airtimeFactor

@@ -114,6 +114,12 @@ public enum Printers {
         return ["\(RegionScope.normalize(name))  \(r.matched) of \(r.total) region-scoped packets heard match"]
     }
 
+    public static func capabilities(_ store: MeshStore) -> [String] {
+        let missing = store.capabilities.missing
+        return missing.isEmpty ? ["all features available"]
+            : missing.map { "\($0.label)  needs firmware \($0.requirement.release) or later" }
+    }
+
     public static func advertStatus(_ store: MeshStore) -> [String] {
         guard let s = store.advertStatus(at: store.now()) else { return [] }
         return ["\(s.mode == .flood ? "flood" : "zero-hop") advert sent  \(s.result)"]

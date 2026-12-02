@@ -111,6 +111,11 @@ public final class RadioTwin: @unchecked Sendable {
                 receivedLines.append("unknown  \(frame.map { String(format: "%02x", $0) }.joined())")
                 return [encode(.response(.error(code: 1)))]  // ERR_CODE_UNSUPPORTED_CMD
             }
+            // Older firmware does not know newer commands (MyMesh.cpp: ERR_CODE_UNSUPPORTED_CMD).
+            if Self.requiredVersion(command) > firmwareVersion {
+                receivedLines.append(describe(command) + "  (unsupported)")
+                return [encode(.response(.error(code: 1)))]
+            }
             receivedLines.append(describe(command))
             return reply(to: command).map(encode)
         }
@@ -126,8 +131,8 @@ public final class RadioTwin: @unchecked Sendable {
                 frequencyKHz: UInt32(((device.frequencyMHz ?? 869.618) * 1000).rounded()), bandwidthHz: 62_500, spreadingFactor: 8, codingRate: 8, name: device.name)))]
         case .deviceQuery:
             return [.response(.deviceInfo(DeviceInfoFrame(
-                firmwareVersion: 14, maxContactsHalf: UInt8((settings.maxContacts ?? 350) / 2), maxChannels: Self.maxChannels, blePin: 123_456,
-                buildDate: "15-Oct-2026", model: device.model ?? "RadioTwin", version: "v1.18.0", clientRepeat: 0, pathHashMode: pathHashMode)))]
+                firmwareVersion: UInt8(firmwareVersion), maxContactsHalf: UInt8((settings.maxContacts ?? 350) / 2), maxChannels: Self.maxChannels, blePin: 123_456,
+                buildDate: "15-Oct-2026", model: device.model ?? "RadioTwin", version: "v1.18.0", clientRepeat: firmwareVersion >= 9 ? 0 : nil, pathHashMode: firmwareVersion >= 10 ? pathHashMode : nil)))]
         case .getContacts(let since):
             let selected = contacts.filter { $0.lastModified > (since ?? 0) }
             let newest = contacts.map(\.lastModified).max() ?? (since ?? 0)
@@ -418,6 +423,22 @@ public final class RadioTwin: @unchecked Sendable {
     static func channelSecret(_ name: String) -> Data {
         let seed = name.hasPrefix("#") ? name : "fictional private channel \(name)"
         return Data(SHA256.hash(data: Data(seed.utf8))).prefix(16)
+    }
+
+    private var firmwareVersion: Int { device.firmware ?? 14 }
+
+    /// Protocol version each command first appeared in (companion release history; see Capabilities).
+    static func requiredVersion(_ command: Command) -> Int {
+        switch command {
+        case .getDeviceTime, .sendTracePath, .setTuningParams: 3
+        case .setOtherParams: 4
+        case .getBattAndStorage: 6
+        case .getTuningParams: 7
+        case .sendControlData, .getStats, .getAutoAddConfig, .setAutoAddConfig: 8
+        case .setPathHashMode: 10
+        case .getDefaultFloodScope, .setDefaultFloodScope: 11
+        default: 1
+        }
     }
 
     static func advertType(_ type: NodeType) -> AdvertType {

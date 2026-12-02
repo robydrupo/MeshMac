@@ -139,6 +139,7 @@ public final class TwinWorld: SpecWorld {
         case .regionCheck(let name): Printers.regionCheck(store, name)
         case .error: store.lastError.map { [$0] } ?? []
         case .advertStatus: Printers.advertStatus(store)
+        case .capabilities: Printers.capabilities(store)
         case .mentionSuggestions: store.mentionSuggestions
         case .mentionsOfMe(.publicChannel): Printers.mentionsOfMe(store, .publicChannel)
         case .mentionsOfMe(.contact(let name)): Printers.mentionsOfMe(store, .contact(name))

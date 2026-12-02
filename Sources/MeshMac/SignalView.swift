@@ -52,7 +52,7 @@ struct SignalView: View {
                 Text(store.spotFinderOpen ? "Live · every 3 s" : "Live")
             }
             .toggleStyle(.switch)
-            .disabled(!store.connection.isConnected)
+            .disabled(!store.connection.isConnected || !store.capabilities.supports(.discoveryAndStats))
             .help("Read the radio every 3 seconds while you move it around. Nothing is transmitted.")
         }
     }
@@ -130,7 +130,7 @@ struct SignalView: View {
             if list.isEmpty { Text("None heard yet. Packets from repeaters will fill this list.").foregroundStyle(.secondary) }
             HStack {
                 Button("Discover who hears me…") { confirmDiscovery = true }
-                    .disabled(!store.connection.isConnected)
+                    .disabled(!store.connection.isConnected || !store.capabilities.supports(.discoveryAndStats))
                 discoveryState(at: date)
             }
         }
@@ -161,6 +161,8 @@ struct SignalView: View {
                         .foregroundStyle(.orange)
                 }
                 row("Channel busy", String(format: "%.1f%%", r.channelBusyPercent))
+            } else if !store.capabilities.supports(.discoveryAndStats) {
+                Text("Airtime and noise readings need companion firmware 1.10 or later.").foregroundStyle(.secondary)
             } else {
                 Text("Measuring… (first reading after a minute)").foregroundStyle(.secondary)
             }

@@ -147,14 +147,15 @@ private struct Parser {
         guard let head = tokens.first?.text else { return }
         switch head {
         case "device":
-            let args = try keyValues(tokens.dropFirst(), allowed: ["name", "key", "freq", "lat", "lon", "model"], line: line)
+            let args = try keyValues(tokens.dropFirst(), allowed: ["name", "key", "freq", "lat", "lon", "model", "firmware"], line: line)
             current!.radio!.device = DeviceSetup(
                 name: try required("name", args, line: line),
                 key: try required("key", args, line: line),
                 frequencyMHz: try args["freq"].map { try double($0, line: line) },
                 latitude: try args["lat"].map { try double($0, line: line) },
                 longitude: try args["lon"].map { try double($0, line: line) },
-                model: args["model"].map { $0.replacingOccurrences(of: "_", with: " ") }
+                model: args["model"].map { $0.replacingOccurrences(of: "_", with: " ") },
+                firmware: try args["firmware"].map { try int($0, line: line) }
             )
         case "contact":
             guard tokens.count >= 2, !tokens[1].text.contains("=") else {
@@ -409,6 +410,7 @@ private struct Parser {
         case "settings message": return .settingsMessage
         case "error": return .error
         case "advert status": return .advertStatus
+        case "capabilities": return .capabilities
         case "mention suggestions": return .mentionSuggestions
         case "packets": return .packets
         default:

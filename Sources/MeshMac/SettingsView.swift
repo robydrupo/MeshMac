@@ -102,12 +102,19 @@ private struct SettingsTabs: View {
                 Stepper(value: $form.power, in: -9...(store.device?.maxTxPower ?? 22)) {
                     LabeledContent("Transmit power", value: "\(form.power) dBm")
                 }
+                if !store.capabilities.supports(.airtimeLimit) {
+                    NeedsFirmware(feature: .airtimeLimit)
+                } else {
                 Picker("Airtime limit", selection: $form.airtimePercent) {
                     Text("10% (EU limit, 869.4-869.65 MHz)").tag(10)
                     Text("25%").tag(25)
                     Text("50% (firmware default)").tag(50)
                 }
                 AdviceBadge(text: advice("airtime limit"))
+                }
+            }
+            Section {
+                LabeledContent("Firmware", value: "protocol \(store.capabilities.protocolVersion)")
             }
         }
         .formStyle(.grouped)
@@ -121,18 +128,24 @@ private struct SettingsTabs: View {
                 }
             }
             Section("Add new nodes automatically") {
+                if !store.capabilities.supports(.locationAndAutoAddMode) {
+                    NeedsFirmware(feature: .locationAndAutoAddMode)
+                } else {
                 Picker("Auto-add", selection: $form.nearbyOnly) {
                     Text("All nodes heard (every type, any distance)").tag(false)
                     Text("Only selected types, nearby").tag(true)
                 }
                 .pickerStyle(.radioGroup)
-                if form.nearbyOnly {
+                if form.nearbyOnly && !store.capabilities.supports(.discoveryAndStats) {
+                    NeedsFirmware(feature: .discoveryAndStats)
+                } else if form.nearbyOnly {
                     ForEach(["companions", "repeaters", "rooms", "sensors"], id: \.self) { kind in
                         Toggle(kind.capitalized, isOn: Binding(
                             get: { form.types.contains(kind) },
                             set: { if $0 { form.types.insert(kind) } else { form.types.remove(kind) } }))
                     }
                     Stepper("Up to \(form.hops) hop\(form.hops == 1 ? "" : "s") away", value: $form.hops, in: 0...20)
+                }
                 }
             }
         }
@@ -142,7 +155,9 @@ private struct SettingsTabs: View {
     private var privacyTab: some View {
         Form {
             Section {
+                if !store.capabilities.supports(.locationAndAutoAddMode) { NeedsFirmware(feature: .locationAndAutoAddMode) }
                 Toggle("Include my position in my adverts", isOn: $form.share)
+                    .disabled(!store.capabilities.supports(.locationAndAutoAddMode))
                 Text("When on, anyone who hears your adverts can see where your radio is. Off is recommended.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -153,6 +168,9 @@ private struct SettingsTabs: View {
     private var advancedTab: some View {
         Form {
             Section("Repeater IDs (path hash size)") {
+                if !store.capabilities.supports(.pathHashSize) {
+                    NeedsFirmware(feature: .pathHashSize)
+                } else {
                 Picker("Size", selection: $form.hashSize) {
                     Text("1 byte (works with every repeater)").tag(1)
                     Text("2 bytes (fewer shared IDs; repeaters need 1.14+)").tag(2)
@@ -160,8 +178,12 @@ private struct SettingsTabs: View {
                 }
                 .pickerStyle(.radioGroup)
                 AdviceBadge(text: advice("path hash size"))
+                }
             }
             Section("Default region (flood scope)") {
+                if !store.capabilities.supports(.defaultRegion) {
+                    NeedsFirmware(feature: .defaultRegion)
+                } else {
                 HStack {
                     TextField("e.g. it-laz (empty = none)", text: $form.region)
                     Menu("MeshCore Italia") {
@@ -180,9 +202,20 @@ private struct SettingsTabs: View {
                     Button("Use \(best.name) (\(best.matched) of \(best.total) packets heard)") { form.region = best.name }
                         .buttonStyle(.link)
                 }
+                }
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// A feature the radio's firmware does not support yet.
+private struct NeedsFirmware: View {
+    let feature: Capabilities.Feature
+
+    var body: some View {
+        Label("Needs companion firmware \(feature.requirement.release) or later", systemImage: "arrow.up.circle")
+            .foregroundStyle(.secondary)
     }
 }
 
@@ -223,12 +256,16 @@ private struct SettingsForm: Equatable {
         nearbyOnly = d?.manualAddContacts ?? false
         hashSize = d?.pathHashSize ?? 1
         if let s = store.settingsReport {
-            let limit = 100 / (1 + s.airtimeFactor)
-            airtimePercent = [10, 25, 50].min { abs(Double($0) - limit) < abs(Double($1) - limit) } ?? 50
-            let kinds = [(1, "companions"), (2, "repeaters"), (3, "rooms"), (4, "sensors")]
-            let set = Set(kinds.filter { (s.autoAddConfig >> $0.0) & 1 == 1 }.map(\.1))
-            if !set.isEmpty { types = set }
-            if s.autoAddMaxHops > 0 { hops = Int(s.autoAddMaxHops) - 1 }
+            if let factor = s.airtimeFactor {
+                let limit = 100 / (1 + factor)
+                airtimePercent = [10, 25, 50].min { abs(Double($0) - limit) < abs(Double($1) - limit) } ?? 50
+            }
+            if let config = s.autoAddConfig {
+                let kinds = [(1, "companions"), (2, "repeaters"), (3, "rooms"), (4, "sensors")]
+                let set = Set(kinds.filter { (config >> $0.0) & 1 == 1 }.map(\.1))
+                if !set.isEmpty { types = set }
+            }
+            if let maxHops = s.autoAddMaxHops, maxHops > 0 { hops = Int(maxHops) - 1 }
             region = s.defaultScope.map(RegionScope.normalize) ?? ""
         }
     }

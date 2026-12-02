@@ -136,12 +136,15 @@ public struct DeviceSetup: Sendable, Equatable {
     public var longitude: Double?
     /// Model as reported in DEVICE_INFO; nil = the twin's own.
     public var model: String?
+    /// Companion protocol version (FIRMWARE_VER_CODE); nil = 14.
+    public var firmware: Int?
 
     public init(
         name: String, key: String, frequencyMHz: Double? = nil, latitude: Double? = nil, longitude: Double? = nil,
-        model: String? = nil
+        model: String? = nil, firmware: Int? = nil
     ) {
         self.model = model
+        self.firmware = firmware
         self.name = name
         self.key = key
         self.frequencyMHz = frequencyMHz
@@ -351,6 +354,7 @@ public enum Projection: Sendable, Hashable {
     case regionCheck(String)
     case error
     case advertStatus
+    case capabilities
 }
 
 extension Projection: CustomStringConvertible {
@@ -391,6 +395,7 @@ extension Projection: CustomStringConvertible {
         case .regionCheck(let name): "region check \(name)"
         case .error: "error"
         case .advertStatus: "advert status"
+        case .capabilities: "capabilities"
         case .mentionSuggestions: "mention suggestions"
         case .mentionsOfMe(.publicChannel): "mentions of me public channel"
         case .mentionsOfMe(.channel(let name)): "mentions of me channel \(name)"

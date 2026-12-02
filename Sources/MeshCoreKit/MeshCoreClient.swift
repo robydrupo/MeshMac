@@ -25,6 +25,8 @@ public enum ClientError: Error, Sendable, Equatable, CustomStringConvertible {
     case timeout(String)
     case unexpectedReply(String)
     case notConnected
+    /// The radio's companion protocol is older than MeshMac needs.
+    case firmwareTooOld(protocolVersion: Int)
 
     public var description: String {
         switch self {
@@ -32,6 +34,7 @@ public enum ClientError: Error, Sendable, Equatable, CustomStringConvertible {
         case .timeout(let what): "timed out waiting for the reply to \(what)"
         case .unexpectedReply(let what): "unexpected reply: \(what)"
         case .notConnected: "not connected"
+        case .firmwareTooOld: "this radio's firmware is too old for MeshMac: update to companion firmware \(Capabilities.minimumRelease) or later"
         }
     }
 }
@@ -102,6 +105,9 @@ public actor MeshCoreClient {
         }
         let deviceInfo = try await single(.deviceQuery(appVersion: 3)) {
             if case .deviceInfo(let info) = $0 { info } else { nil }
+        }
+        guard Capabilities(protocolVersion: Int(deviceInfo.firmwareVersion)).isSupported else {
+            throw ClientError.firmwareTooOld(protocolVersion: Int(deviceInfo.firmwareVersion))
         }
         let radioTime = try await single(.getDeviceTime) {
             if case .currentTime(let time) = $0 { time } else { nil }
@@ -213,15 +219,25 @@ public actor MeshCoreClient {
         try await single(.getAutoAddConfig) { if case .autoAddConfig(let c, let h) = $0 { (c, h) } else { nil } }
     }
 
-    /// The radio's settings that are not in SELF_INFO / DEVICE_INFO. Local queries, nothing transmitted.
-    public func readSettings() async throws -> RadioSettingsReport {
-        let tuning = try await readTuning()
-        let autoAdd = try await single(.getAutoAddConfig) { if case .autoAddConfig(let c, let h) = $0 { (c, h) } else { nil } }
-        let scope = try await single(.getDefaultFloodScope) { if case .defaultFloodScope(let name, _) = $0 { name ?? "" } else { nil } }
-        let battery = try await single(.getBattAndStorage) { if case .battAndStorage(let mv, _, _) = $0 { mv } else { nil } }
-        return RadioSettingsReport(
-            rxDelay: tuning.rxDelay, airtimeFactor: tuning.airtimeFactor, autoAddConfig: autoAdd.0, autoAddMaxHops: autoAdd.1,
-            defaultScope: scope.isEmpty ? nil : scope, batteryMillivolts: battery)
+    /// The radio's settings that are not in SELF_INFO / DEVICE_INFO; only what its firmware supports is asked.
+    /// Local queries, nothing transmitted.
+    public func readSettings(_ capabilities: Capabilities) async throws -> RadioSettingsReport {
+        var report = RadioSettingsReport()
+        if capabilities.supports(.airtimeLimit) {
+            let tuning = try await readTuning()
+            report.rxDelay = tuning.rxDelay
+            report.airtimeFactor = tuning.airtimeFactor
+        }
+        if capabilities.supports(.discoveryAndStats) {
+            let autoAdd = try await readAutoAdd()
+            report.autoAddConfig = autoAdd.config
+            report.autoAddMaxHops = autoAdd.maxHops
+        }
+        if capabilities.supports(.defaultRegion) { report.defaultScope = try await readDefaultRegion() }
+        if capabilities.supports(.battery) {
+            report.batteryMillivolts = try await single(.getBattAndStorage) { if case .battAndStorage(let mv, _, _) = $0 { mv } else { nil } }
+        }
+        return report
     }
 
     /// The radio's packet counters (GET_STATS packets): local query, nothing transmitted.

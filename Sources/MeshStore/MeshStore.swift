@@ -568,6 +568,7 @@ public final class MeshStore {
             device?.manualAddContacts = radio.selfInfo.manualAddContacts & 1 == 1
             device?.pathHashSize = radio.deviceInfo.pathHashMode.map { Int($0) + 1 }
             device?.maxContacts = Int(radio.deviceInfo.maxContactsHalf) * 2
+            device?.capabilities = Capabilities(protocolVersion: Int(radio.deviceInfo.firmwareVersion))
             applySelfInfo(radio.selfInfo)
             contacts = radio.contacts.map(Contact.init)
             contactsLastModified = radio.contactsLastModified
@@ -580,7 +581,7 @@ public final class MeshStore {
             discovery = nil
             heardPackets.removeAll()
             airtimeSamples.removeAll()
-            if let stats = try? await client.radioStats() {
+            if capabilities.supports(.discoveryAndStats), let stats = try? await client.radioStats() {
                 airtimeSamples.append((now(), stats.txAirSeconds, stats.rxAirSeconds, stats.noiseFloor))
             }
             packetTimes.removeAll()
@@ -589,6 +590,12 @@ public final class MeshStore {
             // Spec startup: drain messages queued while no app was connected.
             for message in try await client.syncMessages() { receive(message) }
         } catch {
+            if case ClientError.firmwareTooOld = error {
+                // Do not keep retrying a radio MeshMac cannot talk to.
+                lastDevice = nil
+                client.stopScan()
+                connection = .disconnected
+            }
             if lastDevice == name, case .connecting = connection { connection = .disconnected }
             throw error
         }
@@ -1035,6 +1042,10 @@ public final class MeshStore {
         settingsMessage = nil
         guard connection.isConnected, let d = device else { return }
         for change in changes {
+            if let feature = feature(of: change), !capabilities.supports(feature) {
+                settingsMessage = "\(feature.label) needs firmware \(feature.requirement.release) or later"
+                return
+            }
             if case .transmitPower(let dBm) = change, let max = d.maxTxPower, dBm < -9 || dBm > max {
                 settingsMessage = "transmit power must be between -9 and \(max) dBm"
                 return
@@ -1059,6 +1070,7 @@ public final class MeshStore {
             // limit = 1 / (1 + factor) (Dispatcher.cpp:42)
             let factor = 100.0 / Double(percent) - 1
             try await store.client.applySetting(.setTuningParams(rxDelay: store.settingsReport?.rxDelay ?? 0, airtimeFactor: factor))
+            guard store.capabilities.supports(.airtimeLimit) else { break }  // cannot be read back before 1.7.3
             let tuning = try await store.client.readTuning()
             store.settingsReport?.rxDelay = tuning.rxDelay
             store.settingsReport?.airtimeFactor = tuning.airtimeFactor
@@ -1095,12 +1107,26 @@ public final class MeshStore {
         }
     }
 
+    /// What the connected radio's firmware supports.
+    public var capabilities: Capabilities { device?.capabilities ?? Capabilities(protocolVersion: Capabilities.minimum) }
+
+    /// The feature a change needs, for refusing it on older firmware.
+    private func feature(of change: Change) -> Capabilities.Feature? {
+        switch change {
+        case .locationSharing, .autoAddAll: .locationAndAutoAddMode
+        case .autoAdd: .discoveryAndStats
+        case .pathHashSize: .pathHashSize
+        case .defaultRegion: .defaultRegion
+        case .airtimeLimit, .transmitPower: nil
+        }
+    }
+
     /// The last settings read from the radio. Memory only.
     public private(set) var settingsReport: RadioSettingsReport?
 
     /// Reads the settings not already known from the startup. Local queries, nothing changes on the radio.
     public func readRadioSettings() {
-        run { store in store.settingsReport = try await store.client.readSettings() }
+        run { store in store.settingsReport = try await store.client.readSettings(store.capabilities) }
     }
 
     /// `(setting, value, advice)`: advice is `ok`, `suggest …: why`, `note: …` or empty.
@@ -1117,8 +1143,8 @@ public final class MeshStore {
             lines.append(("coding rate", "4/\(r.codingRate)", ""))
         }
         if let tx = d.txPower { lines.append(("transmit power", "\(tx) dBm", d.maxTxPower.map { "max \($0)" } ?? "")) }
-        if let s = settingsReport {
-            let limit = 100 / (1 + s.airtimeFactor)
+        if let factor = settingsReport?.airtimeFactor {
+            let limit = 100 / (1 + factor)
             let inBand = d.radio.map { r in
                 Double(r.frequencyKHz) - Double(r.bandwidthHz) / 2000 >= 869_400 && Double(r.frequencyKHz) + Double(r.bandwidthHz) / 2000 <= 869_650
             } ?? false
@@ -1134,9 +1160,11 @@ public final class MeshStore {
         }
         if let manual = d.manualAddContacts {
             var value = "all types"
-            if manual, let s = settingsReport {
-                let kinds = [(1, "companions"), (2, "repeaters"), (3, "rooms"), (4, "sensors")].filter { (s.autoAddConfig >> $0.0) & 1 == 1 }.map(\.1)
-                value = kinds.isEmpty ? "none (manual)" : kinds.joined(separator: ", ") + (s.autoAddMaxHops > 0 ? ", up to \(s.autoAddMaxHops - 1) hops" : "")
+            if manual, let config = settingsReport?.autoAddConfig, let hops = settingsReport?.autoAddMaxHops {
+                let kinds = [(1, "companions"), (2, "repeaters"), (3, "rooms"), (4, "sensors")].filter { (config >> $0.0) & 1 == 1 }.map(\.1)
+                value = kinds.isEmpty ? "none (manual)" : kinds.joined(separator: ", ") + (hops > 0 ? ", up to \(hops - 1) hops" : "")
+            } else if manual {
+                value = "manual"
             }
             lines.append(("auto-add contacts", value, ""))
         }
@@ -1147,13 +1175,15 @@ public final class MeshStore {
         if let share = d.shareLocation {
             lines.append(("location sharing", share ? "on" : "off", share ? "note: your adverts include your position" : "ok"))
         }
-        if let s = settingsReport {
+        if let s = settingsReport, capabilities.supports(.defaultRegion) {
             var advice = ""
             if let best = suggestedRegion(), RegionScope.normalize(s.defaultScope ?? "") != best.name {
                 advice = "suggest \(best.name): \(best.matched) of \(best.total) region-scoped packets heard use it"
             }
             lines.append(("default region", s.defaultScope.map(RegionScope.normalize) ?? "none", advice))
-            lines.append(("battery", String(format: "%.2f V", Double(s.batteryMillivolts) / 1000), ""))
+        }
+        if let mv = settingsReport?.batteryMillivolts {
+            lines.append(("battery", String(format: "%.2f V", Double(mv) / 1000), ""))
         }
         return lines
     }
@@ -1313,6 +1343,7 @@ public final class MeshStore {
     static let liveWindow: TimeInterval = 5 * 60
 
     public func openSpotFinder() {
+        guard capabilities.supports(.discoveryAndStats) else { return }
         spotFinderOpen = true
         spotFinderOpenedAt = now()
         packetBaseline = nil
@@ -1371,7 +1402,7 @@ public final class MeshStore {
 
     /// Periodic work (the UI calls it every few seconds): reads the radio's counters once a minute.
     public func tick() {
-        guard connection.isConnected else { return }
+        guard connection.isConnected, capabilities.supports(.discoveryAndStats) else { return }
         if spotFinderOpen, lastLivePoll.map({ now().timeIntervalSince($0) >= Self.liveInterval }) ?? true { pollLive() }
         if let last = airtimeSamples.last, now().timeIntervalSince(last.date) < Self.airtimeInterval { return }
         sampleAirtime()
@@ -1419,7 +1450,7 @@ public final class MeshStore {
 
     /// Sends one zero-hop discovery request for repeaters. Transmits: the UI asks for confirmation first.
     public func discoverRepeaters() {
-        guard connection.isConnected else { return }
+        guard connection.isConnected, capabilities.supports(.discoveryAndStats) else { return }
         let tag = UInt32.random(in: 1...UInt32.max)
         discovery = (tag, now(), [:])
         run { store in try await store.client.sendControlData(Discovery.request(tag: tag)) }
