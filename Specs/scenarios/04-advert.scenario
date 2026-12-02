@@ -1,0 +1,17 @@
+SCENARIO Send a zero-hop advert
+TAGS hardware
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user sends advert zero-hop
+THEN radio receives
+  send_advert  zero-hop
+
+SCENARIO Send a flood advert
+# Not tagged hardware: a flood advert is repeated across the whole mesh. Twin only.
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user sends advert flood
+THEN radio receives
+  send_advert  flood

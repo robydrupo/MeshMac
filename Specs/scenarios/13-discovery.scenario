@@ -1,0 +1,58 @@
+# Discovery: which repeaters can hear ME. One short zero-hop request (SEND_CONTROL_DATA, companion
+# MyMesh.cpp:2015-2021): not passed on, so only nodes in direct range get it. Each repeater answers zero-hop
+# with how well it heard me, its key and my request's tag (simple_repeater MyMesh.cpp:786-817); my radio adds
+# how well I heard the answer (CONTROL_DATA push, companion MyMesh.cpp:810-827). Only repeaters answer (room
+# servers do not implement it), at most 4 requests per 2 minutes each (shared by everyone), and not when hidden.
+# My radio passes on every discovery answer it hears, so only answers carrying my tag count.
+# This transmits: the app asks for confirmation every time. Sorted by "they hear me", descending.
+
+SCENARIO Discovery sends one zero-hop request
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user discovers nearby repeaters
+THEN radio receives
+  send_control  discover repeaters
+THEN discovery
+  waiting for answers
+
+SCENARIO Answers show signal in both directions
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN user discovers nearby repeaters
+WHEN radio discovery answer from=Rocca heard-me=-6.5 snr=-8.0
+WHEN radio discovery answer from=Colle heard-me=2.0 snr=4.5
+THEN discovery
+  Colle  they hear me 2.0  I hear them 4.5
+  Rocca  they hear me -6.5  I hear them -8.0
+
+SCENARIO A repeater not in my contacts is shown by its ID
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user discovers nearby repeaters
+WHEN radio discovery answer from=Faro heard-me=-3.0 snr=-5.0
+THEN discovery
+  unknown repeater (ID b5)  they hear me -3.0  I hear them -5.0
+
+SCENARIO Nobody answers within a minute
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user discovers nearby repeaters
+WHEN time passes 1 min
+THEN discovery
+  no repeaters answered
+
+SCENARIO Answers to someone else's discovery are ignored
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user discovers nearby repeaters
+WHEN radio overhears discovery answer from=Rocca heard-me=1.0 snr=2.0
+THEN discovery
+  waiting for answers

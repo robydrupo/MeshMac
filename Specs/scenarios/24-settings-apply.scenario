@@ -1,0 +1,100 @@
+# Changing radio settings (phase 2). Only when the user presses Apply and confirms in the panel (CLAUDE.md); then the
+# app sends the setting (each answered with OK, companion MyMesh.cpp, not on the spec page) and reads it back.
+# SET_OTHER_PARAMS carries manual-add, telemetry, location sharing and multi-acks together (MyMesh.cpp:1488-1502):
+# the app resends the ones it does not change as they are. Auto-add max hops: 0 = no limit, N = up to N-1 hops
+# (NodePrefs.h:44). Transmit power must be -9 to the radio's maximum (MyMesh.cpp:1462). Frequency, bandwidth and
+# spreading factor are not editable yet.
+
+SCENARIO Applying the suggested airtime limit
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings airtime=1
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies airtime limit 10%
+THEN radio receives
+  set_tuning_params  airtime_factor=9.0
+  get_tuning_params
+THEN radio setting airtime limit
+  airtime limit  10%  ok
+
+SCENARIO Turning location sharing off keeps the other options
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings share-location=yes
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies location sharing off
+THEN radio receives
+  set_other_params  manual_add=0  telemetry=0x00  location=off  multi_acks=0
+  app_start
+THEN radio setting location sharing
+  location sharing  off  ok
+
+SCENARIO Changing the transmit power
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies transmit power 20 dBm
+THEN radio receives
+  set_tx_power  20 dBm
+  app_start
+THEN radio setting transmit power
+  transmit power  20 dBm  max 22
+
+SCENARIO A transmit power out of range is not sent
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies transmit power 30 dBm
+THEN radio receives
+THEN settings message
+  transmit power must be between -9 and 22 dBm
+
+SCENARIO Auto-adding only nearby companions and repeaters
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies auto-add companions,repeaters up to 2 hops
+THEN radio receives
+  set_other_params  manual_add=1  telemetry=0x00  location=off  multi_acks=0
+  set_autoadd_config  companions, repeaters  max_hops=3
+  app_start
+  get_autoadd_config
+THEN radio setting auto-add contacts
+  auto-add contacts  companions, repeaters, up to 2 hops
+
+SCENARIO Changing the path hash size
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies path hash size 2 bytes
+THEN radio receives
+  set_path_hash_mode  2 bytes
+  device_query
+THEN radio setting path hash size
+  path hash size  2 bytes  ok
+
+SCENARIO Several changes applied together do not undo each other
+# Location sharing and auto-add both go through SET_OTHER_PARAMS: each must start from the values read back after
+# the previous change, or the second would put location sharing back.
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies together location sharing on; auto-add companions,repeaters up to 2 hops
+THEN radio receives
+  set_other_params  manual_add=0  telemetry=0x00  location=on  multi_acks=0
+  app_start
+  set_other_params  manual_add=1  telemetry=0x00  location=on  multi_acks=0
+  set_autoadd_config  companions, repeaters  max_hops=3
+  app_start
+  get_autoadd_config
+THEN radio setting location sharing
+  location sharing  on  note: your adverts include your position
+THEN radio setting auto-add contacts
+  auto-add contacts  companions, repeaters, up to 2 hops

@@ -1,0 +1,263 @@
+import MeshCoreKit
+import MeshStore
+import SwiftUI
+
+struct SidebarView: View {
+    let store: MeshStore
+    @Binding var selection: ChatID?
+    @State private var contactFilter = ""
+    @State private var contactType: ContactType?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ConnectionPanel(store: store)
+                .padding(10)
+            Divider()
+            // Ages ("3 min ago") are recomputed every 30 s.
+            TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            List(selection: $selection) {
+                Section("Channels") {
+                    if store.channels.isEmpty {
+                        Label("Public", systemImage: "number")
+                            .badge(store.unread[.publicChannel] ?? 0)
+                            .tag(ChatID.publicChannel)
+                    }
+                    ForEach(store.channels) { channel in
+                        Label(channel.name + (store.keptChannels.contains(channel.index) ? " ⏱" : ""),
+                              systemImage: channel.index == 0 ? "globe" : channel.name.hasPrefix("#") ? "number" : "lock")
+                            .badge(store.unread[.channel(channel.index)] ?? 0)
+                            .tag(ChatID.channel(channel.index))
+                    }
+                }
+                Section("Contacts") {
+                    // Filters as the first rows (not in the header), so the collapse arrow sits next to "Contacts"
+                    // and collapsing hides them too.
+                    VStack(alignment: .leading, spacing: 6) {
+                        TextField("Filter by name", text: $contactFilter)
+                            .textFieldStyle(.roundedBorder)
+                        Picker("Type", selection: $contactType) {
+                            Text("All types (\(store.contacts.count))").tag(ContactType?.none)
+                            ForEach(store.contactTypeCounts, id: \.type) { item in
+                                Text("\(Self.typeName(item.type)) (\(item.count))").tag(ContactType?.some(item.type))
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                    .padding(.vertical, 2)
+                    .selectionDisabled()
+                    ForEach(store.contacts(matching: contactFilter, type: contactType), id: \.publicKey) { contact in
+                        ContactRow(contact: contact, lastHeard: store.lastHeardAge(of: contact, at: timeline.date))
+                            .badge(store.unread[.contact(contact.name)] ?? 0)
+                            .tag(ChatID.contact(contact.name))
+                    }
+                    if store.contacts(matching: contactFilter, type: contactType).isEmpty, !store.contacts.isEmpty {
+                        Text("No contacts match").foregroundStyle(.secondary).selectionDisabled()
+                    }
+                }
+                Section("Neighbours") {
+                    ForEach(store.neighbours.sorted { ($0.lastAdvertSNR ?? -99) > ($1.lastAdvertSNR ?? -99) }, id: \.publicKey) { contact in
+                        // Same destination as in Contacts: details for repeaters and rooms, chat for companions.
+                        HStack {
+                            Image(systemName: contact.type == .repeater ? "antenna.radiowaves.left.and.right"
+                                  : contact.type == .room ? "person.3" : "person")
+                                .foregroundStyle(.secondary).frame(width: 18)
+                            Text(contact.name).lineLimit(1)
+                            Spacer()
+                            if let snr = contact.lastAdvertSNR {
+                                Text("SNR \(snr, specifier: "%.1f")").foregroundStyle(.secondary).monospacedDigit()
+                            }
+                        }
+                        .tag(ChatID.contact(contact.name))
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            }
+        }
+    }
+}
+
+extension SidebarView {
+    static func typeName(_ type: ContactType) -> String {
+        switch type {
+        case .companion: "Companions"
+        case .repeater: "Repeaters"
+        case .room: "Room servers"
+        case .sensor: "Sensors"
+        case .unknown: "Other"
+        }
+    }
+}
+
+struct ContactRow: View {
+    let contact: Contact
+    /// Seconds since the radio last heard it.
+    let lastHeard: Int?
+
+    var body: some View {
+        HStack {
+            Image(systemName: icon)
+                .foregroundStyle(.secondary)
+                .frame(width: 18)
+            Text(contact.name).lineLimit(1)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(contact.routeHops.map { $0 == 0 ? "direct" : "\($0) hop\($0 == 1 ? "" : "s")" } ?? "no route")
+                if let lastHeard {
+                    Text("heard \(Age.text(seconds: lastHeard))")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var icon: String {
+        switch contact.type {
+        case .companion: "person"
+        case .repeater: "antenna.radiowaves.left.and.right"
+        case .room: "person.3"
+        case .sensor: "sensor"
+        case .unknown: "questionmark.circle"
+        }
+    }
+}
+
+/// What the radio has been hearing: packets in the last 10 min, the last one's SNR, and warnings.
+struct ReceptionView: View {
+    let store: MeshStore
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { timeline in
+            let reception = store.reception(at: timeline.date)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(.secondary)
+                    Text("Heard \(reception.recentPackets) packet\(reception.recentPackets == 1 ? "" : "s") in \(Int(Reception.window / 60)) min")
+                    if let last = reception.lastPacket {
+                        Text("· last \(Age.text(seconds: last.secondsAgo)) · SNR \(last.snr, specifier: "%.1f")")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption)
+                .monospacedDigit()
+                .lineLimit(1)
+                ForEach(reception.warnings, id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
+/// Compact connection status at the top of the sidebar: radio, state, battery, reception; actions in a ⋯ menu.
+/// (Adverts are in the toolbar and the Radio menu; settings in MeshMac → Settings…, ⌘,.)
+struct ConnectionPanel: View {
+    let store: MeshStore
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "antenna.radiowaves.left.and.right")
+                    .font(.title3)
+                    .foregroundStyle(store.connection.isConnected ? Color.accentColor : .secondary)
+                    .frame(width: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(radioName).font(.headline).lineLimit(1)
+                    HStack(spacing: 5) {
+                        Circle().fill(color).frame(width: 7, height: 7)
+                        Text(statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer()
+                if store.connection != .disconnected {
+                    Menu {
+                        SettingsLink { Text("Radio Settings…") }
+                        Button("Signal Window") { openWindow(id: "signal") }
+                        Divider()
+                        Button("Disconnect") { store.disconnect() }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Radio actions")
+                }
+            }
+            if store.connection.isConnected {
+                ReceptionView(store: store)
+                AdvertStatusView(store: store)
+            }
+            if store.connection == .disconnected {
+                HStack {
+                    Button("Scan for radios") { store.scan() }.controlSize(.small)
+                    Spacer()
+                }
+                ForEach(store.devices.sorted(), id: \.self) { name in
+                    HStack {
+                        Text(name).font(.callout)
+                        Spacer()
+                        Button("Connect") { store.connect(to: name) }.controlSize(.small)
+                    }
+                }
+            }
+            if let error = store.lastError {
+                Text(error).font(.caption).foregroundStyle(.red).lineLimit(2)
+            }
+        }
+    }
+
+    private var radioName: String {
+        switch store.connection {
+        case .connected(let name), .connecting(let name), .reconnecting(let name): store.device?.nodeName ?? name
+        case .disconnected: "No radio"
+        }
+    }
+
+    private var statusText: String {
+        var parts: [String]
+        switch store.connection {
+        case .connected: parts = ["Connected"]
+        case .connecting: parts = ["Connecting…"]
+        case .reconnecting: parts = ["Reconnecting…"]
+        case .disconnected: parts = ["Disconnected"]
+        }
+        if store.connection.isConnected, let mv = store.settingsReport?.batteryMillivolts {
+            parts.append(String(format: "%.2f V", Double(mv) / 1000))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var color: Color {
+        switch store.connection {
+        case .connected: .green
+        case .connecting, .reconnecting: .orange
+        case .disconnected: .secondary
+        }
+    }
+}
+
+/// The last advert I sent and who repeated it (flood), or why it cannot be confirmed (zero-hop).
+struct AdvertStatusView: View {
+    let store: MeshStore
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { timeline in
+            if let status = store.advertStatus(at: timeline.date) {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "megaphone").foregroundStyle(.secondary)
+                    Text("\(status.mode == .flood ? "Flood" : "Zero-hop") advert \(status.sentAt.formatted(date: .omitted, time: .shortened)) · "
+                         + status.result.replacingOccurrences(of: "  ", with: " · "))
+                        .foregroundStyle(status.result.hasPrefix("repeated") ? .green : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.caption)
+            }
+        }
+    }
+}

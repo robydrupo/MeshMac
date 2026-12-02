@@ -1,0 +1,79 @@
+# meshcore-cli-swift verify: verdicts only, no frame contents
+926  app→radio  APP_START (0x01)  26 bytes  decoded OK
+988  radio→app  SELF_INFO (0x05)  64 bytes  decoded OK
+989  app→radio  DEVICE_QUERY (0x16)  2 bytes  decoded OK
+1047  radio→app  DEVICE_INFO (0x0d)  82 bytes  decoded OK
+1047  app→radio  GET_CONTACTS (0x04)  1 bytes  decoded OK
+1107  radio→app  CONTACTS_START (0x02)  5 bytes  decoded OK
+1167  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1226  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1286  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1346  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1406  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1467  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1526  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1586  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1646  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1706  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1769  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1829  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1886  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+1946  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2006  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2067  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2126  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2187  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2246  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2306  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2366  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2426  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2486  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2546  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2606  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2667  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2726  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2786  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2846  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2907  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+2967  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3026  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3086  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3147  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3206  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3268  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3326  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3386  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3451  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3506  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3567  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3626  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3686  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3746  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3806  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3867  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3926  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+3987  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4046  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4106  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4167  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4226  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4286  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4346  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4406  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4467  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4526  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4586  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4646  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4706  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4767  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4828  radio→app  CONTACT (0x03)  148 bytes  decoded OK
+4886  radio→app  END_OF_CONTACTS (0x04)  5 bytes  decoded OK
+# summary: frame type  decoded OK  failed
+# APP_START (0x01)  1  0
+# CONTACT (0x03)  62  0
+# CONTACTS_START (0x02)  1  0
+# DEVICE_INFO (0x0d)  1  0
+# DEVICE_QUERY (0x16)  1  0
+# END_OF_CONTACTS (0x04)  1  0
+# GET_CONTACTS (0x04)  1  0
+# SELF_INFO (0x05)  1  0

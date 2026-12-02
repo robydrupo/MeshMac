@@ -1,0 +1,22 @@
+SCENARIO Only directly heard nodes are neighbours, sorted by SNR
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio advert Rocca type=repeater path=0 snr=7.5
+WHEN radio advert Giulia type=companion path=0 snr=11.0
+WHEN radio advert Colle type=repeater path=2 snr=3.0
+WHEN user opens neighbours
+THEN neighbours
+  Giulia  companion  SNR 11.0
+  Rocca  repeater  SNR 7.5
+
+SCENARIO A neighbour now reached through repeaters leaves the neighbours list
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio advert Rocca type=repeater path=0 snr=7.5
+WHEN radio advert Rocca type=repeater path=1 snr=2.0
+WHEN user opens neighbours
+THEN neighbours
+THEN contacts
+  Rocca  repeater  path unknown

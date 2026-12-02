@@ -1,0 +1,1722 @@
+import Foundation
+import MeshCoreKit
+import Observation
+
+/// Connection status shown to the user.
+public enum ConnectionState: Sendable, Equatable {
+    case disconnected
+    case connecting(String)
+    case connected(String)
+    case reconnecting(String)
+}
+
+extension ConnectionState {
+    /// Text shown to the user (and printed by the `status` projection).
+    public var text: String {
+        switch self {
+        case .disconnected: "Disconnected"
+        case .connecting(let name): "Connecting to \(name)…"
+        case .connected(let name): "Connected to \(name)"
+        case .reconnecting(let name): "Reconnecting to \(name)…"
+        }
+    }
+
+    public var isConnected: Bool {
+        if case .connected = self { true } else { false }
+    }
+}
+
+/// A conversation: a direct chat with a contact, or a channel slot.
+public enum ChatID: Sendable, Hashable {
+    case contact(String)
+    case channel(UInt8)
+
+    /// Slot 0 is the Public channel (firmware MyMesh.cpp:1002).
+    public static let publicChannel = ChatID.channel(0)
+}
+
+/// A channel slot in use on the radio. The key is not here: it stays inside the Store, in memory only.
+public struct ChannelSlot: Sendable, Equatable, Identifiable {
+    public var index: UInt8
+    public var name: String
+    public var id: UInt8 { index }
+}
+
+public enum DeliveryStatus: Sendable, Equatable {
+    case sent
+    case delivered
+    case notSent(reason: String)
+}
+
+public struct ChatMessage: Sendable, Equatable {
+    public enum Direction: Sendable, Equatable {
+        case outgoing(DeliveryStatus)
+        case incoming(sender: String)
+    }
+
+    public var direction: Direction
+    public var text: String
+    /// Ack code the radio expects for this message (direct messages only).
+    public var expectedAck: UInt32?
+    /// For my public messages: how to recognise copies passed on by repeaters.
+    public var echo: Echo?
+    /// For incoming messages: how it reached me.
+    public var details: MessageDetails?
+    /// When it was sent: the sender's timestamp (received) or my send time (mine).
+    public var sentAt: Date?
+    /// When my radio's message reached the app (received messages).
+    public var receivedAt: Date?
+
+    public init(
+        direction: Direction, text: String, expectedAck: UInt32? = nil, echo: Echo? = nil, details: MessageDetails? = nil
+    ) {
+        self.direction = direction
+        self.text = text
+        self.expectedAck = expectedAck
+        self.echo = echo
+        self.details = details
+    }
+}
+
+/// How an incoming message reached me (firmware MyMesh.cpp:440-460, 548-565). In memory only.
+public struct MessageDetails: Sendable, Equatable {
+    /// Hops travelled; nil = it came over a known (direct) route (path_len 0xFF).
+    public var hops: Int?
+    public var snr: Double?
+    /// IDs on the packet's path, sender side first (channel messages whose packet was heard).
+    public var path: [Data] = []
+    /// Last ID on the packet's path: the repeater I heard it from.
+    public var lastHop: Data? { path.last }
+
+    public init(hops: Int?, snr: Double?, path: [Data] = []) {
+        self.hops = hops
+        self.snr = snr
+        self.path = path
+    }
+}
+
+/// The repeaters a packet came through, sender to me, matched to my contacts. In memory only.
+public struct PathView: Sendable, Equatable {
+    public struct Hop: Sendable, Equatable {
+        public var id: Data
+        /// Contacts with this ID (repeaters and room servers): none = unknown, several = shared.
+        public var candidates: [Contact]
+        /// Where the map puts it: the only candidate with a position, or the one closest to the previous hop.
+        public var placed: Contact?
+        public var label: String {
+            switch candidates.count {
+            case 0: "?" + id.map { String(format: "%02x", $0) }.joined()
+            case 1: candidates[0].name
+            default: candidates.map(\.name).sorted().joined(separator: " or ") + "?"
+            }
+        }
+    }
+
+    public var sender: String?
+    public var senderPosition: (lat: Double, lon: Double)?
+    public var hops: [Hop]
+    public var myPosition: (lat: Double, lon: Double)?
+
+    public static func == (a: PathView, b: PathView) -> Bool {
+        a.sender == b.sender && a.hops == b.hops && a.senderPosition?.lat == b.senderPosition?.lat
+            && a.senderPosition?.lon == b.senderPosition?.lon && a.myPosition?.lat == b.myPosition?.lat
+            && a.myPosition?.lon == b.myPosition?.lon
+    }
+}
+
+/// Copies of one of my public messages heard back from repeaters. In memory only.
+public struct Echo: Sendable, Equatable {
+    /// The encrypted payload the message went on air with (ChannelCrypto).
+    public var payload: Data
+    public var sentAt: Date
+    /// First path entry of each distinct copy heard: the repeater that heard me directly.
+    public var firstHops: [Data] = []
+
+    /// After this long without a copy, the message shows "no repeat heard". A repeater waits up to ~2.5x the
+    /// packet's airtime before passing it on (simple_repeater/MyMesh.cpp:547-549): a couple of seconds.
+    public static let wait: TimeInterval = 60
+}
+
+/// What the user sees about repeats of one of my public messages.
+public enum RepeatStatus: Sendable, Equatable {
+    case waiting
+    case noneHeard
+    /// One label per repeater that heard me: a name, `A or B?` when the short ID is shared, or
+    /// `an unknown repeater`. Sorted.
+    case repeatedBy([String])
+}
+
+/// One frame exchanged with the radio. Kept in memory only, never written to disk.
+public struct FrameLogEntry: Sendable, Equatable, Identifiable {
+    public var id: Int
+    public var date: Date
+    public var direction: FrameDirection
+    public var bytes: Data
+    /// Frame name, e.g. `SELF_INFO (0x05)`, or the code when unknown.
+    public var name: String
+    /// Decoded fields in the `Specs/codec` vocabulary, or why decoding failed.
+    public var meaning: String
+
+    public var hex: String { bytes.map { String(format: "%02x", $0) }.joined(separator: " ") }
+}
+
+/// What the radio has been hearing, at a given moment. In memory only.
+public struct Reception: Sendable, Equatable {
+    /// Packets heard in the last `Reception.window`.
+    public var recentPackets: Int
+    /// Seconds since the last packet heard and its SNR; nil if none since connecting.
+    public var lastPacket: (secondsAgo: Int, snr: Double)?
+    /// User-facing warnings (radio settings, long silence).
+    public var warnings: [String]
+
+    /// Window for `recentPackets`.
+    public static let window: TimeInterval = 10 * 60
+    /// Silence before warning. A quiet mesh can stay silent a long time (repeaters flood-advert every 47 h by
+    /// default, companions only on demand), so this is generous.
+    public static let silenceWarning: TimeInterval = 60 * 60
+
+    public static func == (a: Reception, b: Reception) -> Bool {
+        a.recentPackets == b.recentPackets && a.lastPacket?.secondsAgo == b.lastPacket?.secondsAgo
+            && a.lastPacket?.snr == b.lastPacket?.snr && a.warnings == b.warnings
+    }
+}
+
+/// A repeater heard directly (last ID of flood packets, or its own zero-hop advert), last hour.
+public struct DirectRepeater: Sendable, Equatable {
+    public var label: String
+    public var packets: Int
+    public var averageSNR: Double
+}
+
+/// A node heard since connecting, at the fewest hops it was heard with.
+public struct FarNode: Sendable, Equatable {
+    public enum Kind: String, Sendable { case advert, message }
+    public var name: String
+    public var hops: Int
+    public var kilometres: Int?
+    public var kind: Kind
+}
+
+/// One packet heard, decoded for people.
+public struct PacketSummary: Sendable, Equatable, Identifiable {
+    public var id: Int
+    public var date: Date
+    public var snr: Double
+    /// e.g. `channel message`
+    public var kind: String
+    /// `flood`, `scoped flood`, `zero-hop`, `direct`, `scoped direct`
+    public var route: String
+    /// `via A › B` for flood packets, `n hops left` for direct ones, nil when none.
+    public var path: String?
+    /// e.g. `Public  copy of my message`, `from Sole`, `to me`
+    public var details: String?
+    /// 2, 3, … for repeated copies of the same packet.
+    public var copy: Int?
+
+    /// The `packets` line: parts separated by two spaces.
+    public var text: String {
+        [kind, route, path, details, copy.map { "copy \($0)" }].compactMap { $0 }.joined(separator: "  ")
+    }
+}
+
+/// My airtime and the channel's, from the radio's own counters.
+public struct AirtimeReport: Sendable, Equatable {
+    /// Minutes covered (60, or since connecting if shorter).
+    public var minutes: Int
+    public var myAirSeconds: Int
+    public var myPercent: Double
+    public var channelBusyPercent: Double
+    public var noiseFloor: Int
+    /// 10 when the whole channel lies in 869.4-869.65 MHz (ERC 70-03 Annex 1 band h1.7), else nil.
+    public var limitPercent: Double?
+}
+
+/// How the noise floor compares with a quiet receiver (~-120 dBm at 62.5 kHz: thermal noise -174 dBm/Hz over
+/// the bandwidth plus ~6 dB receiver noise).
+public enum NoiseRating: String, Sendable {
+    case good, ok, poor
+
+    public init(noiseFloor: Int) {
+        self = noiseFloor <= -113 ? .good : noiseFloor <= -103 ? .ok : .poor
+    }
+}
+
+/// Live readings of the spot finder.
+public struct SpotFinderReport: Sendable, Equatable {
+    public var noiseFloor: Int?
+    /// Strongest repeater heard directly in the last 5 minutes: label and its latest SNR.
+    public var best: (label: String, snr: Double)?
+    public var repeatersHeard: Int
+    /// Every repeater heard directly in the last 5 minutes: latest SNR and the first one since the finder opened.
+    public var repeaters: [(label: String, snr: Double, firstSNR: Double?)] = []
+    public var received: Int
+    public var errors: Int
+
+    /// About -10 dB: the weakest SF8 signal that can be decoded (Semtech typical).
+    public static let decodeLimit = -10.0
+    public var margin: Double? { best.map { $0.snr - Self.decodeLimit } }
+
+    public static func == (a: Self, b: Self) -> Bool {
+        a.noiseFloor == b.noiseFloor && a.best?.label == b.best?.label && a.best?.snr == b.best?.snr
+            && a.repeatersHeard == b.repeatersHeard && a.received == b.received && a.errors == b.errors
+    }
+}
+
+/// The state of the last ping.
+public enum PingStatus: Sendable, Equatable {
+    case cannotPing(String)
+    case waiting(String)
+    case noAnswer(String)
+    /// Round trip in seconds; one line per hop: from, to, SNR.
+    case answered(String, roundTrip: Double, hops: [(from: String, to: String, snr: Double)])
+
+    public static func == (a: Self, b: Self) -> Bool {
+        switch (a, b) {
+        case (.cannotPing(let x), .cannotPing(let y)), (.waiting(let x), .waiting(let y)), (.noAnswer(let x), .noAnswer(let y)): x == y
+        case (.answered(let x, let t, let h), .answered(let y, let u, let k)):
+            x == y && t == u && h.map { "\($0.from)\($0.to)\($0.snr)" } == k.map { "\($0.from)\($0.to)\($0.snr)" }
+        default: false
+        }
+    }
+}
+
+/// The noise floor as shown to the user, corrected for a built-in receive amplifier when the board has one.
+public struct NoiseReading: Sendable, Equatable {
+    public var reported: Int
+    /// Estimated value at the antenna (reported minus the amplifier gain), when the board has an amplifier.
+    public var atAntenna: Int?
+    public var rating: NoiseRating { NoiseRating(noiseFloor: atAntenna ?? reported) }
+
+    /// Heltec V4 boards ("Heltec V4 …", "Heltec V4.3 …") have a low-noise amplifier of roughly 17-20 dB in front of
+    /// the radio chip that the firmware does not subtract (HeltecV4Board.cpp:58-63, LoRaFEMControl.cpp).
+    public static func amplifierGain(model: String?) -> Int? {
+        guard let model = model?.lowercased(), model.hasPrefix("heltec v4") else { return nil }
+        return 18
+    }
+
+    public init(reported: Int, model: String?) {
+        self.reported = reported
+        atAntenna = Self.amplifierGain(model: model).map { reported - $0 }
+    }
+}
+
+/// What a discovery found so far.
+public enum DiscoveryStatus: Sendable, Equatable {
+    case waiting
+    case noAnswers
+    /// By "they hear me" descending.
+    case answers([DiscoveredRepeater])
+}
+
+public struct DiscoveredRepeater: Sendable, Equatable {
+    public var label: String
+    /// How well it heard my request, dB.
+    public var theyHearMe: Double
+    /// How well I heard its answer, dB.
+    public var iHearThem: Double
+}
+
+/// A message time as shown to the user: `HH:mm` on the same day as `now`, else `d MMM HH:mm`.
+public enum MessageTime {
+    public static func text(_ date: Date, now: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let formatter = DateFormatter()
+        formatter.timeZone = timeZone
+        formatter.locale = locale
+        formatter.dateFormat = calendar.isDate(date, inSameDayAs: now) ? "HH:mm" : "d MMM HH:mm"
+        return formatter.string(from: date)
+    }
+}
+
+/// How long ago, as shown to the user: `just now`, `<n> min ago`, `<n> h ago`, `<n> days ago` (rounded down).
+public enum Age {
+    public static func text(seconds: Int) -> String {
+        switch seconds {
+        case ..<60: "just now"
+        case ..<3600: "\(seconds / 60) min ago"
+        case ..<86_400: "\(seconds / 3600) h ago"
+        default: "\(seconds / 86_400) days ago"
+        }
+    }
+}
+
+/// Observable state for the UI. The only source of truth for views and printers.
+/// Intents (`connect`, `send`, …) return immediately; their work runs in tracked tasks.
+@MainActor
+@Observable
+public final class MeshStore {
+    public private(set) var connection: ConnectionState = .disconnected
+    /// Radios found while scanning (Bluetooth names).
+    public private(set) var devices: [String] = []
+    public private(set) var device: DeviceInfo?
+    public private(set) var contacts: [Contact] = []
+    /// Channel slots in use, in slot order.
+    public private(set) var channels: [ChannelSlot] = []
+    public private(set) var chats: [ChatID: [ChatMessage]] = [:]
+    public private(set) var openChat: ChatID?
+    /// Channel slots whose whole history is kept on disk.
+    public private(set) var keptChannels: Set<UInt8> = []
+    /// Incoming messages not yet seen, per chat (only chats with at least one). Memory only.
+    public private(set) var unread: [ChatID: Int] = [:]
+    public var totalUnread: Int { unread.values.reduce(0, +) }
+    public private(set) var lastError: String?
+    /// Raw frame log (newest last), capped at `frameLogLimit` entries.
+    public private(set) var frameLog: [FrameLogEntry] = []
+    /// Id the next logged frame will get.
+    public private(set) var nextFrameLogID = 0
+    public static let frameLogLimit = 1000
+
+    /// Contacts whose name contains `text` (ignoring case and accents) and, if given, of `type`; sorted by name.
+    public func contacts(matching text: String, type: ContactType?) -> [Contact] {
+        let query = text.trimmingCharacters(in: .whitespaces)
+        return contacts
+            .filter { type == nil || $0.type == type }
+            .filter { query.isEmpty || $0.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// For unit tests only: set the contact list without a radio.
+    func setContactsForTesting(_ list: [Contact]) { contacts = list }
+
+    /// The contact types present, in a fixed order, with how many of each.
+    public var contactTypeCounts: [(type: ContactType, count: Int)] {
+        ContactType.allCases.compactMap { type in
+            let n = contacts.filter { $0.type == type }.count
+            return n > 0 ? (type, n) : nil
+        }
+    }
+
+    /// Contacts whose last advert was heard directly (0 hops).
+    public var neighbours: [Contact] { contacts.filter(\.isNeighbour) }
+
+    @ObservationIgnored private let client: MeshCoreClient
+    @ObservationIgnored private let tracker: WorkTracker?
+    /// The app's clock (injected by tests).
+    @ObservationIgnored public let now: @MainActor () -> Date
+    /// Radio clock minus app clock, measured at connection (GET_DEVICE_TIME).
+    @ObservationIgnored private var radioClockOffset: TimeInterval = 0
+    /// When the current connection started, for the silence warning.
+    private var connectedAt: Date?
+    /// Times of packets heard in the last `Reception.window`, oldest first.
+    private var packetTimes: [Date] = []
+    private var lastPacket: (date: Date, snr: Double)?
+    /// Device to reconnect to after an unexpected disconnection.
+    @ObservationIgnored private var lastDevice: String?
+    @ObservationIgnored private var contactsLastModified: UInt32 = 0
+    /// Packets heard in the last hour: type, SNR, and the repeater I heard it from (path ID), or the sender's
+    /// key for a zero-hop advert. Memory only.
+    @ObservationIgnored private var heardLog: [(date: Date, type: UInt8, snr: Double, relay: Data?, advertKey: Data?)] = []
+    /// Fewest hops per node heard since connecting (key for adverts, name for messages). Memory only.
+    private var nearestHops: [String: (hops: Int, kind: FarNode.Kind, key: Data?)] = [:]
+    /// Group text packets heard recently (payload, path, ID size), to find how a channel message reached me.
+    @ObservationIgnored private var recentGroupTexts: [(payload: Data, path: Data, hashSize: Int)] = []
+    /// Channel keys by slot, to recognise copies of my messages. Memory only: never shown or stored.
+    @ObservationIgnored private var channelSecrets: [UInt8: Data] = [:]
+    /// Newest advert heard per public key: copies of one advert share its timestamp; the fewest hops wins.
+    @ObservationIgnored private var heardAdverts: [Data: (timestamp: UInt32, hops: Int, snr: Double)] = [:]
+
+    /// Public channel index (spec: channel slots; slot 0 is the public channel).
+    static let publicChannelIndex: UInt8 = 0
+    static let notConnectedReason = "radio not connected"
+
+    @ObservationIgnored private let history: HistoryStorage?
+    /// Messages older than this are deleted from the history (CLAUDE.md privacy exception).
+    public static let historyRetention: TimeInterval = 30 * 24 * 60 * 60
+
+    public init(
+        client: MeshCoreClient, tracker: WorkTracker? = nil, history: HistoryStorage? = nil,
+        now: @escaping @MainActor () -> Date = { Date() }
+    ) {
+        self.client = client
+        self.tracker = tracker
+        self.history = history
+        self.now = now
+        loadHistory()
+        Task { [weak self, client] in
+            for await event in client.events {
+                self?.handle(event)
+                tracker?.end()
+            }
+        }
+    }
+
+    // MARK: Intents
+
+    public func scan() {
+        client.startScan()
+    }
+
+    public func connect(to name: String) {
+        lastDevice = name
+        connection = .connecting(name)
+        run { store in
+            try await store.connectNow(name)
+        }
+    }
+
+    public func disconnect() {
+        lastError = nil
+        lastDevice = nil
+        client.stopScan()
+        client.disconnect()
+        connection = .disconnected
+    }
+
+    public func open(_ chat: ChatID) {
+        openChat = chat
+        unread[chat] = nil
+    }
+
+    public func send(_ text: String) {
+        guard let chat = openChat else { return }
+        guard case .connected = connection else {
+            append(ChatMessage(direction: .outgoing(.notSent(reason: Self.notConnectedReason)), text: text), to: chat)
+            return
+        }
+        run { store in
+            switch chat {
+            case .contact(let name):
+                guard let contact = store.contacts.first(where: { $0.name == name }) else { return }
+                let ack = try await store.client.sendText(to: contact.publicKey.prefix(6), text: text)
+                store.append(ChatMessage(direction: .outgoing(.sent), text: text, expectedAck: ack), to: chat)
+            case .channel(let index):
+                let timestamp = try await store.client.sendChannelText(channel: index, text: text)
+                // The radio sends "<node name>: <text>" (BaseChatMesh.cpp:523), encrypted with the channel key.
+                var echo: Echo?
+                if let secret = store.channelSecrets[index], let name = store.device?.nodeName {
+                    echo = Echo(
+                        payload: ChannelCrypto.encrypt(secret: secret, timestamp: timestamp, text: "\(name): \(text)"),
+                        sentAt: store.now())
+                }
+                store.append(ChatMessage(direction: .outgoing(.sent), text: text, echo: echo), to: chat)
+            }
+        }
+    }
+
+    public func clearFrameLog() {
+        frameLog.removeAll()
+    }
+
+    public func sendAdvert(_ mode: AdvertMode) {
+        run { store in
+            try await store.client.sendSelfAdvert(mode)
+            store.lastAdvert = (mode, store.now(), [])
+        }
+    }
+
+    // MARK: Advert echoes
+
+    /// My last advert and the copies of it heard (first path ID and hops of each). Memory only.
+    private var lastAdvert: (mode: AdvertMode, sentAt: Date, copies: [(firstHop: Data, hops: Int)])?
+
+    /// A copy of my own flood advert: my public key in clear (Mesh.cpp:404), reported before the radio drops it.
+    private func matchAdvertEcho(_ raw: Data) {
+        guard lastAdvert?.mode == .flood, let myKey = device?.publicKey,
+              let packet = try? FrameCodec.decodePacket(raw), packet.payloadType == MeshPacket.payloadTypeAdvert,
+              packet.routeType == .flood || packet.routeType == .transportFlood, packet.pathLength.hops > 0,
+              let advert = try? FrameCodec.decodeAdvert(packet.payload), Array(advert.publicKey) == myKey
+        else { return }
+        lastAdvert?.copies.append((packet.path.prefix(packet.pathLength.hashSize), packet.pathLength.hops))
+    }
+
+    /// `<zero-hop|flood> advert sent  <result>`, or nil if no advert was sent since launch.
+    public func advertStatus(at date: Date) -> (mode: AdvertMode, sentAt: Date, result: String)? {
+        guard let advert = lastAdvert else { return nil }
+        guard advert.mode == .flood else {
+            return (advert.mode, advert.sentAt, "not repeated by design: use Discover to see who hears you")
+        }
+        if advert.copies.isEmpty {
+            return (advert.mode, advert.sentAt,
+                    date.timeIntervalSince(advert.sentAt) >= Echo.wait ? "no repeat heard here" : "listening for repeats…")
+        }
+        let names = Array(Set(advert.copies.map { relayLabel($0.firstHop) })).sorted()
+        let count = advert.copies.count, farthest = advert.copies.map(\.hops).max() ?? 0
+        return (advert.mode, advert.sentAt,
+                "repeated by \(names.joined(separator: ", "))  \(count) cop\(count == 1 ? "y" : "ies") heard, farthest \(farthest) hop\(farthest == 1 ? "" : "s")")
+    }
+
+    // MARK: Work
+
+    /// Runs async work tracked by the WorkTracker; errors are kept in `lastError`.
+    private func run(_ work: @escaping @MainActor (MeshStore) async throws -> Void) {
+        tracker?.begin()
+        Task { [weak self, tracker] in
+            defer { tracker?.end() }
+            guard let self else { return }
+            do {
+                try await work(self)
+            } catch {
+                self.lastError = "\(error)"
+            }
+        }
+    }
+
+    private func connectNow(_ name: String) async throws {
+        do {
+            let radio = try await client.connect(name: name)
+            device = DeviceInfo(
+                name: name, nodeName: radio.selfInfo.name, publicKey: Array(radio.selfInfo.publicKey),
+                radio: RadioParameters(radio.selfInfo),
+                // (0, 0) means "no position set".
+                latitude: radio.selfInfo.latitude == 0 && radio.selfInfo.longitude == 0 ? nil : Double(radio.selfInfo.latitude) / 1e6,
+                longitude: radio.selfInfo.latitude == 0 && radio.selfInfo.longitude == 0 ? nil : Double(radio.selfInfo.longitude) / 1e6)
+            device?.model = radio.deviceInfo.model
+            device?.txPower = Int(radio.selfInfo.txPower)
+            device?.maxTxPower = Int(radio.selfInfo.maxTxPower)
+            device?.shareLocation = radio.selfInfo.advertLocationPolicy != 0
+            device?.manualAddContacts = radio.selfInfo.manualAddContacts & 1 == 1
+            device?.pathHashSize = radio.deviceInfo.pathHashMode.map { Int($0) + 1 }
+            device?.maxContacts = Int(radio.deviceInfo.maxContactsHalf) * 2
+            applySelfInfo(radio.selfInfo)
+            contacts = radio.contacts.map(Contact.init)
+            contactsLastModified = radio.contactsLastModified
+            radioClockOffset = TimeInterval(radio.radioTime) - now().timeIntervalSince1970
+            try await loadChannels(count: radio.deviceInfo.maxChannels)
+            connectedAt = now()
+            lastError = nil  // a successful (re)connection clears earlier errors (e.g. commands lost when the link dropped)
+            heardLog.removeAll()
+            nearestHops.removeAll()
+            discovery = nil
+            heardPackets.removeAll()
+            airtimeSamples.removeAll()
+            if let stats = try? await client.radioStats() {
+                airtimeSamples.append((now(), stats.txAirSeconds, stats.rxAirSeconds, stats.noiseFloor))
+            }
+            packetTimes.removeAll()
+            lastPacket = nil
+            connection = .connected(name)
+            // Spec startup: drain messages queued while no app was connected.
+            for message in try await client.syncMessages() { receive(message) }
+        } catch {
+            if lastDevice == name, case .connecting = connection { connection = .disconnected }
+            throw error
+        }
+    }
+
+    /// Reads every slot (GET_CHANNEL, local to the radio). Empty slots have an empty name
+    /// (BaseChatMesh.cpp:926-931).
+    private func loadChannels(count: UInt8) async throws {
+        var slots: [ChannelSlot] = []
+        channelSecrets.removeAll()
+        for index in 0..<count {
+            let (name, secret) = try await client.getChannel(index)
+            guard !name.isEmpty else { continue }
+            slots.append(ChannelSlot(index: index, name: name))
+            channelSecrets[index] = secret
+        }
+        channels = slots
+    }
+
+    private func append(_ message: ChatMessage, to chat: ChatID) {
+        var message = message
+        if case .incoming = message.direction {
+            message.receivedAt = now()
+        } else if message.sentAt == nil {
+            message.sentAt = now()
+        }
+        chats[chat, default: []].append(message)
+        defer { saveHistory() }
+        if case .incoming = message.direction, chat != openChat { unread[chat, default: 0] += 1 }
+    }
+
+    // MARK: Events from the radio
+
+    private func handle(_ event: ClientEvent) {
+        switch event {
+        case .disconnected(let reason):
+            if let name = lastDevice {
+                // Say why we are reconnecting; cleared once connected again.
+                lastError = "connection lost: \(reason ?? "no reason given")"
+                connection = .reconnecting(name)
+                client.startScan()
+            } else {
+                connection = .disconnected
+            }
+        case .deviceDiscovered(let name):
+            if !devices.contains(name) { devices.append(name) }
+            if case .reconnecting(let target) = connection, target == name {
+                client.stopScan()
+                connection = .connecting(name)
+                run { store in try await store.connectNow(name) }
+            }
+        case .bluetoothState:
+            break
+        case .push(let push):
+            handle(push)
+        case .frame(let direction, let bytes):
+            log(direction, bytes)
+        }
+    }
+
+    private func log(_ direction: FrameDirection, _ bytes: Data) {
+        let name: String
+        let meaning: String
+        do {
+            switch direction {
+            case .appToRadio:
+                let command = try FrameCodec.decodeCommand(bytes)
+                (name, meaning) = (command.name, FrameMeaning.describe(command))
+            case .radioToApp:
+                let frame = try FrameCodec.decodeRadioFrame(bytes)
+                (name, meaning) = (frame.name, FrameMeaning.describe(frame))
+            }
+        } catch {
+            name = bytes.first.map { String(format: "code 0x%02x", $0) } ?? "empty"
+            meaning = "not decoded: \(error)"
+        }
+        frameLog.append(FrameLogEntry(
+            id: nextFrameLogID, date: now(), direction: direction, bytes: bytes, name: name, meaning: meaning))
+        nextFrameLogID += 1
+        if frameLog.count > Self.frameLogLimit { frameLog.removeFirst(frameLog.count - Self.frameLogLimit) }
+    }
+
+    private func handle(_ push: Push) {
+        switch push {
+        case .newAdvert(let frame):
+            upsert(frame)
+        case .advert(let key):
+            // The radio refreshed the contact's lastmod (BaseChatMesh.cpp:198); same clock, no round trip.
+            if let index = contacts.firstIndex(where: { $0.publicKey == key }) { contacts[index].lastHeard = radioNow }
+        case .traceData(let trace):
+            traceArrived(trace)
+        case .controlData(let snr, _, _, let payload):
+            discoveryAnswer(payload, snr: snr)
+        case .rxLog(let snr, _, let raw):
+            countPacket(snr: snr)
+            heard(raw, snr: snr)
+            matchEcho(raw)
+            matchAdvertEcho(raw)
+            rememberGroupText(raw)
+            logEnvironment(raw, snr: snr)
+            rememberPacket(raw, snr: snr)
+        case .pathUpdated:
+            run { store in
+                // lastmod has 1-second resolution and the filter is "newer than": ask from one second earlier
+                // so a change in the same second as the last one is not missed (MyMesh.cpp:2397).
+                let since = store.contactsLastModified > 0 ? store.contactsLastModified - 1 : 0
+                let (changed, lastmod) = try await store.client.getContacts(since: since)
+                changed.forEach(store.upsert)
+                store.contactsLastModified = max(store.contactsLastModified, lastmod)
+            }
+        case .messageWaiting:
+            run { store in
+                for message in try await store.client.syncMessages() { store.receive(message) }
+            }
+        case .sendConfirmed(let ack, _):
+            for (chat, messages) in chats {
+                if let index = messages.firstIndex(where: { $0.expectedAck == ack }) {
+                    chats[chat]?[index].direction = .outgoing(.delivered)
+                }
+            }
+            saveHistory()
+        }
+    }
+
+    // MARK: Echoes
+
+    /// A copy of one of my public messages: same encrypted payload. The radio logs it, then drops it as
+    /// already sent (Mesh.cpp:651).
+    private func matchEcho(_ raw: Data) {
+        guard let packet = try? FrameCodec.decodePacket(raw), packet.payloadType == 0x05, packet.pathLength.hops > 0
+        else { return }
+        for (chat, var messages) in chats {
+            guard case .channel = chat,
+                  let index = messages.lastIndex(where: { $0.echo?.payload == packet.payload })
+            else { continue }
+            let firstHop = packet.path.prefix(packet.pathLength.hashSize)
+            if !messages[index].echo!.firstHops.contains(firstHop) {
+                messages[index].echo!.firstHops.append(firstHop)
+                chats[chat] = messages
+            }
+            return
+        }
+    }
+
+    /// Who passed on one of my public messages, as of `date`; nil if it is not one of my public messages.
+    public func repeatStatus(of message: ChatMessage, at date: Date) -> RepeatStatus? {
+        guard let echo = message.echo else { return nil }
+        if echo.firstHops.isEmpty {
+            return date.timeIntervalSince(echo.sentAt) >= Echo.wait ? .noneHeard : .waiting
+        }
+        return .repeatedBy(Array(Set(echo.firstHops.map(relayLabel))).sorted())
+    }
+
+    /// The repeater a path ID stands for: a name, `A or B?` when several share it, or `an unknown repeater`.
+    /// Only repeaters and room servers pass packets on; path entries are key prefixes (Mesh.cpp:349).
+    private func relayLabel(_ hop: Data) -> String {
+        let names = contacts.filter { ($0.type == .repeater || $0.type == .room) && $0.publicKey.prefix(hop.count) == hop }
+            .map(\.name).sorted()
+        switch names.count {
+        case 0: return "an unknown repeater"
+        case 1: return names[0]
+        default: return names.joined(separator: " or ") + "?"
+        }
+    }
+
+    // MARK: History
+
+    /// Marks a channel "keep history": all its messages are kept on disk, not only mine.
+    public func setKeepHistory(_ chat: ChatID, _ keep: Bool) {
+        guard case .channel(let slot) = chat else { return }
+        if keep { keptChannels.insert(slot) } else { keptChannels.remove(slot) }
+        saveHistory()
+    }
+
+    /// Empties every chat, on screen and on disk.
+    public func deleteAllHistory() {
+        chats.removeAll()
+        unread.removeAll()
+        saveHistory()
+    }
+
+    /// Empties a chat, on screen and on disk.
+    public func deleteHistory(_ chat: ChatID) {
+        chats[chat] = nil
+        unread[chat] = nil
+        saveHistory()
+    }
+
+    /// Kept on disk: direct messages, my channel messages, and all messages of kept channels.
+    private func isKept(_ message: ChatMessage, in chat: ChatID) -> Bool {
+        switch chat {
+        case .contact: true
+        case .channel(let slot):
+            if keptChannels.contains(slot) { true } else if case .outgoing = message.direction { true } else { false }
+        }
+    }
+
+    private func isExpired(_ date: Date?) -> Bool {
+        guard let date else { return false }
+        return now().timeIntervalSince(date) > Self.historyRetention
+    }
+
+    private func saveHistory() {
+        guard let history else { return }
+        var stored: [HistorySnapshot.Message] = []
+        for (chat, messages) in chats {
+            let key: String
+            switch chat {
+            case .contact(let name): key = "contact:" + name
+            case .channel(let slot): key = "channel:\(slot)"
+            }
+            for m in messages where isKept(m, in: chat) && !isExpired(m.receivedAt ?? m.sentAt) {
+                var sender: String?
+                var status: String?
+                switch m.direction {
+                case .incoming(let name): sender = name
+                case .outgoing(.sent): status = "sent"
+                case .outgoing(.delivered): status = "delivered"
+                case .outgoing(.notSent(let reason)): status = "not sent: " + reason
+                }
+                stored.append(.init(chat: key, sender: sender, text: m.text, status: status, sentAt: m.sentAt, receivedAt: m.receivedAt))
+            }
+        }
+        stored.sort { ($0.receivedAt ?? $0.sentAt ?? .distantPast) < ($1.receivedAt ?? $1.sentAt ?? .distantPast) }
+        history.save(HistorySnapshot(messages: stored, keptChannels: keptChannels.sorted()))
+    }
+
+    private func loadHistory() {
+        guard let snapshot = history?.load() else { return }
+        keptChannels = Set(snapshot.keptChannels)
+        for m in snapshot.messages where !isExpired(m.receivedAt ?? m.sentAt) {
+            let chat: ChatID
+            if m.chat.hasPrefix("contact:") {
+                chat = .contact(String(m.chat.dropFirst(8)))
+            } else if let slot = UInt8(m.chat.dropFirst(8)) {
+                chat = .channel(slot)
+            } else { continue }
+            let direction: ChatMessage.Direction
+            if let sender = m.sender {
+                direction = .incoming(sender: sender)
+            } else if m.status == "delivered" {
+                direction = .outgoing(.delivered)
+            } else if let status = m.status, status.hasPrefix("not sent: ") {
+                direction = .outgoing(.notSent(reason: String(status.dropFirst(10))))
+            } else {
+                direction = .outgoing(.sent)
+            }
+            var message = ChatMessage(direction: direction, text: m.text)
+            message.sentAt = m.sentAt
+            message.receivedAt = m.receivedAt
+            chats[chat, default: []].append(message)
+        }
+        saveHistory()  // drops what expired
+    }
+
+    // MARK: Packets
+
+    /// Raw packets heard since connecting (newest last, capped). Decoded on demand, so names resolve with the
+    /// contacts known at display time. Memory only.
+    private var heardPackets: [(id: Int, date: Date, snr: Double, raw: Data)] = []
+    @ObservationIgnored private var nextPacketID = 0
+    static let heardPacketsLimit = 1000
+
+    private func rememberPacket(_ raw: Data, snr: Double) {
+        heardPackets.append((nextPacketID, now(), snr, raw))
+        nextPacketID += 1
+        if heardPackets.count > Self.heardPacketsLimit { heardPackets.removeFirst(heardPackets.count - Self.heardPacketsLimit) }
+    }
+
+    /// Every packet heard since connecting, decoded (layouts: Packet.h:8-32, Mesh.cpp).
+    public func packets() -> [PacketSummary] {
+        var seen: [Data: Int] = [:]
+        return heardPackets.map { entry in
+            guard let packet = try? FrameCodec.decodePacket(entry.raw) else {
+                return PacketSummary(id: entry.id, date: entry.date, snr: entry.snr, kind: "undecodable", route: "", details: "\(entry.raw.count) bytes")
+            }
+            // A copy: same type and payload (how the radio detects duplicates, Mesh.cpp:141).
+            let identity = Data([packet.payloadType]) + packet.payload
+            seen[identity, default: 0] += 1
+            let copies = seen[identity]!
+            return PacketSummary(
+                id: entry.id, date: entry.date, snr: entry.snr, kind: Self.kindName(packet), route: routeName(packet),
+                path: pathText(packet), details: details(packet), copy: copies > 1 ? copies : nil)
+        }
+    }
+
+    private static func kindName(_ p: MeshPacket) -> String {
+        switch p.payloadType {
+        case 0x00: "request"
+        case 0x01: "response"
+        case 0x02: "direct message"
+        case 0x03: "ack"
+        case 0x04: "advert"
+        case 0x05: "channel message"
+        case 0x06: "channel data"
+        case 0x07: "anonymous request"
+        case 0x08: "path"
+        case 0x09: "trace"
+        case 0x0A: "multipart"
+        case 0x0B:
+            switch p.payload.first.map({ $0 & 0xF0 }) {
+            case 0x80: "discovery request"
+            case 0x90: "discovery answer"
+            default: "control"
+            }
+        case 0x0F: "custom"
+        default: "type \(p.payloadType)"
+        }
+    }
+
+    private func routeName(_ p: MeshPacket) -> String {
+        switch p.routeType {
+        case .flood: "flood"
+        case .transportFlood: "scoped flood"
+        case .direct: p.pathLength.hops == 0 ? "zero-hop" : "direct"
+        case .transportDirect: "scoped direct"
+        }
+    }
+
+    private func pathText(_ p: MeshPacket) -> String? {
+        let hops = p.pathLength.isUnknown ? 0 : p.pathLength.hops
+        guard hops > 0 else { return nil }
+        // Direct-routed: the path is where it is going (Mesh.cpp:335-340).
+        if p.routeType == .direct || p.routeType == .transportDirect { return "\(hops) hop\(hops == 1 ? "" : "s") left" }
+        let size = p.pathLength.hashSize
+        let ids = stride(from: 0, to: hops * size, by: size).map { p.path.dropFirst($0).prefix(size) }
+        return "via " + ids.map(pathLabel).joined(separator: " › ")
+    }
+
+    /// A path ID as a name: `?<hex>` unknown, `A/B?` ambiguous. Only repeaters and room servers pass packets on.
+    private func pathLabel(_ id: Data) -> String {
+        let names = contacts.filter { ($0.type == .repeater || $0.type == .room) && $0.publicKey.prefix(id.count) == id }
+            .map(\.name).sorted()
+        switch names.count {
+        case 0: return "?" + id.map { String(format: "%02x", $0) }.joined()
+        case 1: return names[0]
+        default: return names.joined(separator: "/") + "?"
+        }
+    }
+
+    private func details(_ p: MeshPacket) -> String? {
+        let myID = device?.publicKey.first
+        switch p.payloadType {
+        case MeshPacket.payloadTypeAdvert:
+            guard let advert = try? FrameCodec.decodeAdvert(p.payload) else { return nil }
+            if let myKey = device?.publicKey, Array(advert.publicKey) == myKey { return "my advert" }
+            let name = contacts.first { $0.publicKey == advert.publicKey }?.name
+                ?? advert.publicKey.prefix(4).map { String(format: "%02x", $0) }.joined()
+            return "from \(name)"
+        case 0x05, 0x06:
+            guard let hash = p.payload.first else { return nil }
+            guard let slot = channelSecrets.first(where: { ChannelCrypto.channelHash($0.value) == hash })?.key,
+                  let channel = channels.first(where: { $0.index == slot })
+            else { return "channel I don't have (ID \(String(format: "%02x", hash)))" }
+            let mine = chats[.channel(slot)]?.contains { $0.echo?.payload == p.payload } == true
+            return channel.name + (mine ? "  copy of my message" : "")
+        case 0x00, 0x01, 0x02, 0x08:
+            // dest hash, src hash in clear (Mesh.cpp:133-136).
+            guard let dest = p.payload.first else { return nil }
+            return dest == myID ? "to me" : "between others"
+        case 0x07:
+            guard let dest = p.payload.first else { return nil }
+            return dest == myID ? "to me" : "to \(pathLabel(Data([dest])))"
+        default:
+            return nil
+        }
+    }
+
+    // MARK: Node details
+
+    /// `(field, value)` pairs for a contact; values use two spaces between parts. Unknown fields are left out.
+    public func nodeDetails(_ contact: Contact, at date: Date) -> [(field: String, value: String)] {
+        var lines: [(String, String)] = [("type", contact.type.rawValue)]
+        lines.append(("key", contact.publicKey.map { String(format: "%02x", $0) }.joined()))
+        if let id = contact.publicKey.first {
+            let others = contacts.filter { $0.publicKey != contact.publicKey && $0.publicKey.first == id }.map(\.name).sorted()
+            lines.append(("ID", String(format: "%02x", id) + (others.isEmpty ? "" : "  shared with " + others.joined(separator: ", "))))
+        }
+        switch contact.routeHops {
+        case nil: lines.append(("route", "unknown"))
+        case 0: lines.append(("route", "direct"))
+        case let hops?:
+            let size = contact.routeHashSize
+            let ids = stride(from: 0, to: min(hops * size, contact.routePath.count), by: size)
+                .map { contact.routePath.dropFirst($0).prefix(size) }
+            lines.append(("route", "\(hops) hop\(hops == 1 ? "" : "s"): " + ids.map(pathLabel).joined(separator: " › ")))
+        }
+        if let age = lastHeardAge(of: contact, at: date) { lines.append(("last heard", Age.text(seconds: age))) }
+        if let hops = contact.lastAdvertHops {
+            lines.append(("last advert", "\(hops) hop\(hops == 1 ? "" : "s")" + (contact.lastAdvertSNR.map { String(format: "  SNR %.1f", $0) } ?? "")))
+        }
+        if let lat = contact.latitude, let lon = contact.longitude {
+            var value = String(format: "%.6f, %.6f", lat, lon)
+            if let myLat = device?.latitude, let myLon = device?.longitude {
+                value += "  \(Int(Self.kilometres(myLat, myLon, lat, lon).rounded())) km away"
+            }
+            lines.append(("position", value))
+        }
+        if let heard = directRepeaters(at: date).first(where: { $0.label == contact.name }) {
+            lines.append(("heard directly", "\(heard.packets) packet\(heard.packets == 1 ? "" : "s")  SNR \(String(format: "%.1f", heard.averageSNR))"))
+        }
+        let repeated = chats.values.joined().filter { $0.echo?.firstHops.contains { relayLabel($0) == contact.name } == true }.count
+        if repeated > 0 { lines.append(("repeated my messages", "\(repeated)")) }
+        if let answer = discovery?.answers.first(where: { contact.publicKey.prefix($0.key.count) == $0.key })?.value {
+            lines.append(("discovery", String(format: "they hear me %.1f  I hear them %.1f", answer.heardMe, answer.snr)))
+        }
+        return lines
+    }
+
+    // MARK: Radio settings (read-only)
+
+    /// Why the last setting change was not applied, if it was not.
+    public private(set) var settingsMessage: String?
+
+    private func applySelfInfo(_ info: SelfInfo) {
+        device?.txPower = Int(Int8(bitPattern: info.txPower))
+        device?.maxTxPower = Int(info.maxTxPower)
+        device?.shareLocation = info.advertLocationPolicy != 0
+        device?.manualAddContacts = info.manualAddContacts & 1 == 1
+        device?.telemetryModes = info.telemetryModes
+        device?.multiAcks = info.multiAcks
+    }
+
+    public enum Change: Sendable, Equatable {
+        case airtimeLimit(percent: Int)
+        case locationSharing(Bool)
+        case transmitPower(dBm: Int)
+        case autoAddAll
+        /// Types: companions, repeaters, rooms, sensors; nil hops = no limit.
+        case autoAdd(types: [String], upToHops: Int?)
+        case pathHashSize(bytes: Int)
+        /// nil = none.
+        case defaultRegion(String?)
+    }
+
+    /// Applies one confirmed change and reads it back. Changes the radio: only call on the user's Apply + confirm.
+    public func apply(_ change: Change) {
+        apply([change])
+    }
+
+    /// Applies confirmed changes one after another, each from the values read back after the previous one
+    /// (SET_OTHER_PARAMS carries several options at once, so they must not be prepared from stale values).
+    public func apply(_ changes: [Change]) {
+        settingsMessage = nil
+        guard connection.isConnected, let d = device else { return }
+        for change in changes {
+            if case .transmitPower(let dBm) = change, let max = d.maxTxPower, dBm < -9 || dBm > max {
+                settingsMessage = "transmit power must be between -9 and \(max) dBm"
+                return
+            }
+        }
+        run { store in
+            do {
+                for change in changes { try await store.applyNow(change) }
+            } catch {
+                store.settingsMessage = "the radio did not accept the change: \(error)"
+            }
+        }
+    }
+
+    private func applyNow(_ change: Change) async throws {
+        guard let d = device else { return }
+        let manual: UInt8 = d.manualAddContacts == true ? 1 : 0
+        let location: UInt8 = d.shareLocation == true ? 1 : 0
+        let store = self
+        switch change {
+        case .airtimeLimit(let percent):
+            // limit = 1 / (1 + factor) (Dispatcher.cpp:42)
+            let factor = 100.0 / Double(percent) - 1
+            try await store.client.applySetting(.setTuningParams(rxDelay: store.settingsReport?.rxDelay ?? 0, airtimeFactor: factor))
+            let tuning = try await store.client.readTuning()
+            store.settingsReport?.rxDelay = tuning.rxDelay
+            store.settingsReport?.airtimeFactor = tuning.airtimeFactor
+        case .locationSharing(let on):
+            try await store.client.applySetting(.setOtherParams(
+                manualAdd: manual, telemetry: d.telemetryModes, advertLocationPolicy: on ? 1 : 0, multiAcks: d.multiAcks))
+            store.applySelfInfo(try await store.client.readSelfInfo())
+        case .transmitPower(let dBm):
+            try await store.client.applySetting(.setTxPower(dBm: Int8(dBm)))
+            store.applySelfInfo(try await store.client.readSelfInfo())
+        case .autoAddAll:
+            try await store.client.applySetting(.setOtherParams(
+                manualAdd: 0, telemetry: d.telemetryModes, advertLocationPolicy: location, multiAcks: d.multiAcks))
+            store.applySelfInfo(try await store.client.readSelfInfo())
+        case .autoAdd(let types, let hops):
+            // Bits: 1 companions, 2 repeaters, 3 rooms, 4 sensors (MyMesh.cpp:147-151); max hops N = up to N-1 hops.
+            let bits: [String: UInt8] = ["companions": 1 << 1, "repeaters": 1 << 2, "rooms": 1 << 3, "sensors": 1 << 4]
+            let config = types.compactMap { bits[$0] }.reduce(0, |)
+            try await store.client.applySetting(.setOtherParams(
+                manualAdd: 1, telemetry: d.telemetryModes, advertLocationPolicy: location, multiAcks: d.multiAcks))
+            try await store.client.applySetting(.setAutoAddConfig(config: config, maxHops: hops.map { UInt8(min($0 + 1, 64)) } ?? 0))
+            store.applySelfInfo(try await store.client.readSelfInfo())
+            let autoAdd = try await store.client.readAutoAdd()
+            store.settingsReport?.autoAddConfig = autoAdd.config
+            store.settingsReport?.autoAddMaxHops = autoAdd.maxHops
+        case .defaultRegion(let name):
+            let region = name.map(RegionScope.normalize).flatMap { $0.isEmpty ? nil : $0 }
+            try await store.client.applySetting(.setDefaultFloodScope(name: region, key: region.map(RegionScope.key)))
+            store.settingsReport?.defaultScope = try await store.client.readDefaultRegion()
+        case .pathHashSize(let bytes):
+            try await store.client.applySetting(.setPathHashMode(UInt8(bytes - 1)))
+            let info = try await store.client.readDeviceInfo()
+            store.device?.pathHashSize = info.pathHashMode.map { Int($0) + 1 }
+        }
+    }
+
+    /// The last settings read from the radio. Memory only.
+    public private(set) var settingsReport: RadioSettingsReport?
+
+    /// Reads the settings not already known from the startup. Local queries, nothing changes on the radio.
+    public func readRadioSettings() {
+        run { store in store.settingsReport = try await store.client.readSettings() }
+    }
+
+    /// `(setting, value, advice)`: advice is `ok`, `suggest …: why`, `note: …` or empty.
+    public func radioSettingsLines() -> [(setting: String, value: String, advice: String)] {
+        guard let d = device else { return [] }
+        var lines: [(String, String, String)] = []
+        let preset = RadioParameters.euUKNarrow
+        if let r = d.radio {
+            lines.append(("frequency", String(format: "%.3f MHz", Double(r.frequencyKHz) / 1000),
+                          r.frequencyKHz == preset.frequencyKHz ? "ok" : "suggest 869.618 MHz: the EU/UK Narrow preset used by the mesh"))
+            lines.append(("bandwidth", String(format: "%.1f kHz", Double(r.bandwidthHz) / 1000),
+                          r.bandwidthHz == preset.bandwidthHz ? "ok" : "suggest 62.5 kHz: the EU/UK Narrow preset"))
+            lines.append(("spreading factor", "\(r.spreadingFactor)", r.spreadingFactor == preset.spreadingFactor ? "ok" : "suggest 8: the EU/UK Narrow preset"))
+            lines.append(("coding rate", "4/\(r.codingRate)", ""))
+        }
+        if let tx = d.txPower { lines.append(("transmit power", "\(tx) dBm", d.maxTxPower.map { "max \($0)" } ?? "")) }
+        if let s = settingsReport {
+            let limit = 100 / (1 + s.airtimeFactor)
+            let inBand = d.radio.map { r in
+                Double(r.frequencyKHz) - Double(r.bandwidthHz) / 2000 >= 869_400 && Double(r.frequencyKHz) + Double(r.bandwidthHz) / 2000 <= 869_650
+            } ?? false
+            lines.append(("airtime limit", String(format: "%.0f%%", limit),
+                          !inBand ? "" : limit <= 10.0001 ? "ok" : "suggest 10%: the EU duty-cycle limit for 869.4-869.65 MHz"))
+        }
+        if let size = d.pathHashSize {
+            // MeshCore Italia: 2 bytes for most networks (www.meshcoreitalia.it/2026/06/12/path-hash/).
+            let advice = size == 2 ? "ok" : size == 1
+                ? "note: MeshCore Italia recommends 2 bytes for most networks (repeaters need firmware 1.14+)"
+                : "note: meant for very large networks (at most 21 hops)"
+            lines.append(("path hash size", "\(size) byte\(size == 1 ? "" : "s")", advice))
+        }
+        if let manual = d.manualAddContacts {
+            var value = "all types"
+            if manual, let s = settingsReport {
+                let kinds = [(1, "companions"), (2, "repeaters"), (3, "rooms"), (4, "sensors")].filter { (s.autoAddConfig >> $0.0) & 1 == 1 }.map(\.1)
+                value = kinds.isEmpty ? "none (manual)" : kinds.joined(separator: ", ") + (s.autoAddMaxHops > 0 ? ", up to \(s.autoAddMaxHops - 1) hops" : "")
+            }
+            lines.append(("auto-add contacts", value, ""))
+        }
+        if let max = d.maxContacts, max > 0 {
+            let full = Double(contacts.count) >= Double(max) * 0.9
+            lines.append(("contacts", "\(contacts.count) of \(max)", full ? "suggest auto-adding only nearby nodes: the list is full" : ""))
+        }
+        if let share = d.shareLocation {
+            lines.append(("location sharing", share ? "on" : "off", share ? "note: your adverts include your position" : "ok"))
+        }
+        if let s = settingsReport {
+            var advice = ""
+            if let best = suggestedRegion(), RegionScope.normalize(s.defaultScope ?? "") != best.name {
+                advice = "suggest \(best.name): \(best.matched) of \(best.total) region-scoped packets heard use it"
+            }
+            lines.append(("default region", s.defaultScope.map(RegionScope.normalize) ?? "none", advice))
+            lines.append(("battery", String(format: "%.2f V", Double(s.batteryMillivolts) / 1000), ""))
+        }
+        return lines
+    }
+
+    /// Region-scoped packets heard since connecting: payload type, payload, first transport code.
+    private var scopedPacketsHeard: [(type: UInt8, payload: Data, code: UInt16)] {
+        heardPackets.compactMap { entry in
+            guard let p = try? FrameCodec.decodePacket(entry.raw), let code = p.transportCodes?.first else { return nil }
+            return (p.payloadType, p.payload, code)
+        }
+    }
+
+    /// How many region-scoped packets heard carry `name`'s code.
+    public func regionCheck(_ name: String) -> (matched: Int, total: Int) {
+        let key = RegionScope.key(name)
+        let scoped = scopedPacketsHeard
+        let matched = scoped.filter { RegionScope.code(key: key, payloadType: $0.type, payload: $0.payload) == $0.code }.count
+        return (matched, scoped.count)
+    }
+
+    /// The community region (MeshCore Italia codes) that most region-scoped packets heard use, if any.
+    public func suggestedRegion() -> (name: String, matched: Int, total: Int)? {
+        RegionScope.italianRegions.map { name -> (String, Int, Int) in let r = regionCheck(name); return (name, r.matched, r.total) }
+            .filter { $0.1 > 0 }
+            .max { ($0.1, $1.0) < ($1.1, $0.0) }
+            .map { (name: $0.0, matched: $0.1, total: $0.2) }
+    }
+
+    // MARK: Drafts and mentions
+
+    /// The message box of each chat. Memory only.
+    public private(set) var drafts: [ChatID: String] = [:]
+
+    public func setDraft(_ text: String, for chat: ChatID) { drafts[chat] = text }
+
+    /// Puts `@[name] ` at the start of the open chat's message box (the MeshCore mention convention).
+    public func reply(to name: String) {
+        guard let chat = openChat else { return }
+        let mention = "@[\(name)] "
+        let current = drafts[chat] ?? ""
+        if !current.hasPrefix(mention) { drafts[chat] = mention + current }
+    }
+
+    public func type(_ text: String) {
+        guard let chat = openChat else { return }
+        drafts[chat, default: ""] += text
+    }
+
+    /// The `@…` being typed at the end of the open chat's message box, if any.
+    public var mentionQuery: String? {
+        guard let chat = openChat, let draft = drafts[chat], let at = draft.lastIndex(of: "@") else { return nil }
+        let query = draft[draft.index(after: at)...]
+        guard !query.contains("["), !query.contains("]"), !query.contains(" ") else { return nil }
+        return String(query)
+    }
+
+    /// Names for the `@…` being typed: people who wrote in the open chat (most recent first), then contacts.
+    public var mentionSuggestions: [String] {
+        guard let chat = openChat, let query = mentionQuery else { return [] }
+        func matches(_ name: String) -> Bool { query.isEmpty || name.lowercased().hasPrefix(query.lowercased()) }
+        var names: [String] = []
+        for message in (chats[chat] ?? []).reversed() {
+            if case .incoming(let sender) = message.direction, matches(sender), !names.contains(sender) { names.append(sender) }
+        }
+        names += contacts.map(\.name).filter { matches($0) && !names.contains($0) }.sorted()
+        return Array(names.prefix(8))
+    }
+
+    /// Completes the `@…` being typed with `@[name] `.
+    public func pick(_ name: String) {
+        guard let chat = openChat, var draft = drafts[chat], let at = draft.lastIndex(of: "@"), mentionQuery != nil else { return }
+        draft.replaceSubrange(at..., with: "@[\(name)] ")
+        drafts[chat] = draft
+    }
+
+    /// Sends the open chat's message box and empties it.
+    public func sendDraft() {
+        guard let chat = openChat else { return }
+        let text = (drafts[chat] ?? "").trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        drafts[chat] = ""
+        send(text)
+    }
+
+    /// True when the message mentions my radio's name as `@[name]`.
+    public func mentionsMe(_ message: ChatMessage) -> Bool {
+        guard case .incoming = message.direction, let me = device?.nodeName, !me.isEmpty else { return false }
+        return message.text.contains("@[\(me)]")
+    }
+
+    // MARK: Ping
+
+    private var ping: (target: String, names: [String], tag: UInt32, sentAt: Date, timeout: TimeInterval?, answer: TraceData?, answeredAt: Date?, refused: Bool)?
+
+    /// The trace path to ping `contact`: its route out, itself, and the route back (Mesh.cpp:41-64).
+    private func pingPath(_ contact: Contact) -> (ids: [Data], names: [String]) {
+        let size = contact.routeHashSize
+        let route = contact.routeHops.map { hops in
+            stride(from: 0, to: min(hops * size, contact.routePath.count), by: size).map { contact.routePath.dropFirst($0).prefix(size) }
+        } ?? []
+        let target = contact.publicKey.prefix(route.isEmpty ? 1 : size)
+        let ids = route + [target] + route.reversed()
+        let names = route.map(pathLabel) + [contact.name] + route.reversed().map(pathLabel)
+        return (ids, names)
+    }
+
+    /// How many packets a ping of `contact` puts on air: mine plus one per hop of the trace path.
+    public func pingTransmissions(_ contact: Contact) -> Int { pingPath(contact).ids.count + 1 }
+
+    /// Pings a repeater or room server with a trace. Transmits: the UI asks for confirmation first.
+    public func ping(_ name: String) {
+        guard let contact = contacts.first(where: { $0.name == name }) else { return }
+        guard contact.type == .repeater || contact.type == .room else {
+            ping = (name, [], 0, now(), nil, nil, nil, true)
+            return
+        }
+        guard connection.isConnected else { return }
+        let (ids, names) = pingPath(contact)
+        let tag = UInt32.random(in: 1...UInt32.max)
+        ping = (name, names, tag, now(), nil, nil, nil, false)
+        run { store in
+            let timeout = try await store.client.sendTracePath(tag: tag, path: ids.reduce(Data(), +), hashSize: ids.first?.count ?? 1)
+            if store.ping?.tag == tag { store.ping?.timeout = TimeInterval(timeout) / 1000 }
+        }
+    }
+
+    private func traceArrived(_ trace: TraceData) {
+        guard ping?.tag == trace.tag, ping?.answer == nil else { return }
+        ping?.answer = trace
+        ping?.answeredAt = now()
+    }
+
+    public func pingStatus(at date: Date) -> PingStatus? {
+        guard let ping else { return nil }
+        if ping.refused { return .cannotPing(ping.target) }
+        if let answer = ping.answer, let at = ping.answeredAt {
+            let stops = ["me"] + ping.names + ["me"]
+            let snrs = answer.snrs + [answer.finalSNR]
+            let hops = zip(zip(stops, stops.dropFirst()), snrs).map { (from: $0.0, to: $0.1, snr: $1) }
+            return .answered(ping.target, roundTrip: at.timeIntervalSince(ping.sentAt), hops: hops)
+        }
+        if let timeout = ping.timeout, date.timeIntervalSince(ping.sentAt) > timeout { return .noAnswer(ping.target) }
+        return .waiting(ping.target)
+    }
+
+    // MARK: Spot finder
+
+    /// True while the spot finder is open: the radio is asked every 3 seconds.
+    public private(set) var spotFinderOpen = false
+    /// Noise floor readings while the finder is open, last 5 minutes. Memory only.
+    public private(set) var liveNoise: [(date: Date, dBm: Int)] = []
+    @ObservationIgnored private var lastLivePoll: Date?
+    @ObservationIgnored private var spotFinderOpenedAt: Date?
+    private var packetBaseline: PacketStats?
+    private var packetLatest: PacketStats?
+    static let liveInterval: TimeInterval = 3
+    static let liveWindow: TimeInterval = 5 * 60
+
+    public func openSpotFinder() {
+        spotFinderOpen = true
+        spotFinderOpenedAt = now()
+        packetBaseline = nil
+        packetLatest = nil
+        pollLive()
+    }
+
+    public func closeSpotFinder() {
+        spotFinderOpen = false
+    }
+
+    private func pollLive() {
+        guard connection.isConnected else { return }
+        lastLivePoll = now()
+        run { store in
+            let stats = try await store.client.radioStats()
+            let packets = try await store.client.packetStats()
+            let date = store.now()
+            store.liveNoise.append((date, Int(stats.noiseFloor)))
+            store.liveNoise.removeAll { date.timeIntervalSince($0.date) > Self.liveWindow }
+            if store.packetBaseline == nil { store.packetBaseline = packets }
+            store.packetLatest = packets
+        }
+    }
+
+    public func spotFinderReport(at date: Date) -> SpotFinderReport {
+        var latest: [String: (date: Date, snr: Double)] = [:]
+        for entry in heardLog where date.timeIntervalSince(entry.date) < Self.liveWindow {
+            guard let relay = entry.relay else { continue }
+            let label = relayLabel(relay)
+            let key = label == "an unknown repeater" ? "unknown repeater (ID \(relay.map { String(format: "%02x", $0) }.joined()))" : label
+            if latest[key].map({ $0.date <= entry.date }) ?? true { latest[key] = (entry.date, entry.snr) }
+        }
+        let best = latest.max { ($0.value.snr, $1.key) < ($1.value.snr, $0.key) }
+        let base = packetBaseline, last = packetLatest
+        var first: [String: Double] = [:]
+        for entry in heardLog where entry.date >= (spotFinderOpenedAt ?? .distantFuture) {
+            guard let relay = entry.relay else { continue }
+            let label = relayLabel(relay)
+            let key = label == "an unknown repeater" ? "unknown repeater (ID \(relay.map { String(format: "%02x", $0) }.joined()))" : label
+            if first[key] == nil { first[key] = entry.snr }
+        }
+        let all = latest.map { (label: $0.key, snr: $0.value.snr, firstSNR: first[$0.key]) }.sorted { ($0.snr, $1.label) > ($1.snr, $0.label) }
+        return SpotFinderReport(
+            noiseFloor: liveNoise.last?.dBm, best: best.map { ($0.key, $0.value.snr) }, repeatersHeard: latest.count, repeaters: all,
+            received: Int(last?.received ?? 0) - Int(base?.received ?? 0),
+            errors: Int(last?.receiveErrors ?? 0) - Int(base?.receiveErrors ?? 0))
+    }
+
+    // MARK: Airtime
+
+    /// Counter samples, oldest first, at most one per minute, kept for one hour. Memory only.
+    private var airtimeSamples: [(date: Date, tx: UInt32, rx: UInt32, noise: Int16)] = []
+    static let airtimeWindow: TimeInterval = 60 * 60
+    static let airtimeInterval: TimeInterval = 60
+
+    /// Periodic work (the UI calls it every few seconds): reads the radio's counters once a minute.
+    public func tick() {
+        guard connection.isConnected else { return }
+        if spotFinderOpen, lastLivePoll.map({ now().timeIntervalSince($0) >= Self.liveInterval }) ?? true { pollLive() }
+        if let last = airtimeSamples.last, now().timeIntervalSince(last.date) < Self.airtimeInterval { return }
+        sampleAirtime()
+    }
+
+    private func sampleAirtime() {
+        run { store in
+            let stats = try await store.client.radioStats()
+            let date = store.now()
+            store.airtimeSamples.append((date, stats.txAirSeconds, stats.rxAirSeconds, stats.noiseFloor))
+            store.airtimeSamples.removeAll { date.timeIntervalSince($0.date) > Self.airtimeWindow }
+        }
+    }
+
+    /// Noise floor readings of the last hour, oldest first (one a minute).
+    public var noiseHistory: [(date: Date, dBm: Int)] { airtimeSamples.map { ($0.date, Int($0.noise)) } }
+
+    /// nil until two samples a minute apart exist ("measuring").
+    public func airtimeReport() -> AirtimeReport? {
+        guard let latest = airtimeSamples.last,
+              let base = airtimeSamples.first(where: { latest.date.timeIntervalSince($0.date) <= Self.airtimeWindow }),
+              latest.date.timeIntervalSince(base.date) >= Self.airtimeInterval
+        else { return nil }
+        let seconds = latest.date.timeIntervalSince(base.date)
+        let tx = Int(latest.tx) - Int(base.tx)
+        let rx = Int(latest.rx) - Int(base.rx)
+        var limit: Double?
+        if let radio = device?.radio {
+            // Whole channel inside 869.4-869.65 MHz: centre +- half the bandwidth (ERC 70-03 Annex 1, h1.7).
+            let low = Double(radio.frequencyKHz) - Double(radio.bandwidthHz) / 2000
+            let high = Double(radio.frequencyKHz) + Double(radio.bandwidthHz) / 2000
+            if low >= 869_400, high <= 869_650 { limit = 10 }
+        }
+        return AirtimeReport(
+            minutes: Int((seconds / 60).rounded()), myAirSeconds: tx, myPercent: Double(tx) / seconds * 100,
+            channelBusyPercent: Double(rx) / seconds * 100, noiseFloor: Int(latest.noise), limitPercent: limit)
+    }
+
+    // MARK: Discovery
+
+    /// The current discovery: my tag, when it was sent, answers by key. Memory only.
+    private var discovery: (tag: UInt32, sentAt: Date, answers: [Data: (heardMe: Double, snr: Double)])?
+    /// Answers arrive within seconds (random delay, simple_repeater MyMesh.cpp:815); after this, "no answers".
+    public static let discoveryWait: TimeInterval = 60
+
+    /// Sends one zero-hop discovery request for repeaters. Transmits: the UI asks for confirmation first.
+    public func discoverRepeaters() {
+        guard connection.isConnected else { return }
+        let tag = UInt32.random(in: 1...UInt32.max)
+        discovery = (tag, now(), [:])
+        run { store in try await store.client.sendControlData(Discovery.request(tag: tag)) }
+    }
+
+    /// Only answers carrying my tag count: the radio passes on every answer it hears.
+    private func discoveryAnswer(_ payload: Data, snr: Double) {
+        guard let answer = Discovery.answer(payload), answer.tag == discovery?.tag else { return }
+        discovery?.answers[answer.publicKey] = (answer.heardMe, snr)
+    }
+
+    /// nil if no discovery was sent since connecting.
+    public func discoveryStatus(at date: Date) -> DiscoveryStatus? {
+        guard let discovery else { return nil }
+        if discovery.answers.isEmpty {
+            return date.timeIntervalSince(discovery.sentAt) >= Self.discoveryWait ? .noAnswers : .waiting
+        }
+        return .answers(discovery.answers.map { key, values in
+            let name = contacts.first { $0.publicKey.prefix(key.count) == key }?.name
+                ?? "unknown repeater (ID \(String(format: "%02x", key.first ?? 0)))"
+            return DiscoveredRepeater(label: name, theyHearMe: values.heardMe, iHearThem: values.snr)
+        }.sorted { ($0.theyHearMe, $1.label) > ($1.theyHearMe, $0.label) })
+    }
+
+    // MARK: Environment
+
+    static let directWindow: TimeInterval = 60 * 60
+    static let activityWindow: TimeInterval = 10 * 60
+
+    private func logEnvironment(_ raw: Data, snr: Double) {
+        guard let packet = try? FrameCodec.decodePacket(raw) else { return }
+        let date = now()
+        let hops = packet.pathLength.isUnknown ? 0 : packet.pathLength.hops
+        let isFlood = packet.routeType == .flood || packet.routeType == .transportFlood
+        // Flood: the last path ID is the repeater I heard (Mesh.cpp:348-349). Direct-routed packets have their
+        // path consumed on the way (Mesh.cpp:335-340), so they say nothing about who I heard.
+        let relay = isFlood && hops > 0 ? packet.path.suffix(packet.pathLength.hashSize) : nil
+        var advertKey: Data?
+        if packet.payloadType == MeshPacket.payloadTypeAdvert, let advert = try? FrameCodec.decodeAdvert(packet.payload) {
+            if hops == 0 { advertKey = advert.publicKey }
+            noteHops("key:" + advert.publicKey.map { String(format: "%02x", $0) }.joined(), hops: hops, kind: .advert, key: advert.publicKey)
+        }
+        heardLog.append((date, packet.payloadType, snr, relay, advertKey))
+        heardLog.removeAll { date.timeIntervalSince($0.date) >= Self.directWindow }
+    }
+
+    private func noteHops(_ origin: String, hops: Int, kind: FarNode.Kind, key: Data?) {
+        if let known = nearestHops[origin], known.hops <= hops { return }
+        nearestHops[origin] = (hops, kind, key)
+    }
+
+    /// Repeaters heard directly in the last hour, by packets descending.
+    public func directRepeaters(at date: Date) -> [DirectRepeater] {
+        var groups: [String: [Double]] = [:]
+        for entry in heardLog where date.timeIntervalSince(entry.date) < Self.directWindow {
+            if let relay = entry.relay {
+                let label = relayLabel(relay)
+                groups[label == "an unknown repeater" ? "unknown repeater (ID \(relay.map { String(format: "%02x", $0) }.joined()))" : label, default: []].append(entry.snr)
+            } else if let key = entry.advertKey,
+                      let contact = contacts.first(where: { $0.publicKey == key && ($0.type == .repeater || $0.type == .room) }) {
+                groups[contact.name, default: []].append(entry.snr)
+            }
+        }
+        return groups.map { DirectRepeater(label: $0.key, packets: $0.value.count, averageSNR: $0.value.reduce(0, +) / Double($0.value.count)) }
+            .sorted { ($0.packets, $1.label) > ($1.packets, $0.label) }
+    }
+
+    /// Nodes heard since connecting, each at its fewest hops, top 5 by hops.
+    public func farthest() -> [FarNode] {
+        var byName: [String: FarNode] = [:]
+        for (origin, seen) in nearestHops {
+            let contact = seen.key.flatMap { key in contacts.first { $0.publicKey == key } }
+                ?? (origin.hasPrefix("name:") ? contacts.first { $0.name == String(origin.dropFirst(5)) } : nil)
+            let name = contact?.name ?? (origin.hasPrefix("name:") ? String(origin.dropFirst(5))
+                : String(origin.dropFirst(4).prefix(8)))
+            var km: Int?
+            if let lat = device?.latitude, let lon = device?.longitude, let nodeLat = contact?.latitude, let nodeLon = contact?.longitude {
+                km = Int(Self.kilometres(lat, lon, nodeLat, nodeLon).rounded())
+            }
+            let node = FarNode(name: name, hops: seen.hops, kilometres: km, kind: seen.kind)
+            if let known = byName[name], known.hops <= node.hops { continue }
+            byName[name] = node
+        }
+        return Array(byName.values.sorted { ($0.hops, $1.name) > ($1.hops, $0.name) }.prefix(5))
+    }
+
+    /// Packets heard in the last 10 minutes, by type, in a fixed order; only non-zero.
+    public func activity(at date: Date) -> [(label: String, count: Int)] {
+        // PAYLOAD_TYPE_* (Packet.h:19-32).
+        func label(_ type: UInt8) -> String {
+            switch type {
+            case 0x04: "adverts"
+            case 0x05: "channel messages"
+            case 0x02: "direct messages"
+            case 0x03: "acks"
+            case 0x00, 0x07: "requests"
+            case 0x01: "responses"
+            case 0x08: "paths"
+            default: "other"
+            }
+        }
+        let order = ["adverts", "channel messages", "direct messages", "acks", "requests", "responses", "paths", "other"]
+        var counts: [String: Int] = [:]
+        for entry in heardLog where date.timeIntervalSince(entry.date) < Self.activityWindow { counts[label(entry.type), default: 0] += 1 }
+        return order.compactMap { name in counts[name].map { (name, $0) } }
+    }
+
+    /// Great-circle distance (haversine, Earth radius 6371 km).
+    static func kilometres(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
+        let (p1, p2) = (lat1 * .pi / 180, lat2 * .pi / 180)
+        let dp = (lat2 - lat1) * .pi / 180, dl = (lon2 - lon1) * .pi / 180
+        let a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
+        return 6371 * 2 * atan2(a.squareRoot(), (1 - a).squareRoot())
+    }
+
+    // MARK: Message details
+
+    private func rememberGroupText(_ raw: Data) {
+        guard let packet = try? FrameCodec.decodePacket(raw), packet.payloadType == 0x05 else { return }
+        recentGroupTexts.append((packet.payload, packet.path, packet.pathLength.hashSize))
+        if recentGroupTexts.count > 64 { recentGroupTexts.removeFirst(recentGroupTexts.count - 64) }
+    }
+
+    /// For a channel message: the repeater I heard it from, by matching the packet heard before it
+    /// (re-encrypting what the radio delivered; nothing new is decrypted).
+    private func path(of m: ChannelMessage) -> [Data] {
+        guard !m.pathLength.isUnknown, m.pathLength.hops > 0, let secret = channelSecrets[m.channel] else { return [] }
+        let payload = ChannelCrypto.encrypt(secret: secret, timestamp: m.timestamp, text: m.text)
+        guard let packet = recentGroupTexts.last(where: { $0.payload == payload }) else { return [] }
+        return stride(from: 0, to: packet.path.count, by: packet.hashSize).map { packet.path.dropFirst($0).prefix(packet.hashSize) }
+    }
+
+    // MARK: Paths
+
+    /// The path of a message, if its packet was heard.
+    public func pathView(of message: ChatMessage) -> PathView? {
+        guard let details = message.details, !details.path.isEmpty, case .incoming(let sender) = message.direction else { return nil }
+        return pathView(ids: details.path, sender: sender, senderKey: nil)
+    }
+
+    /// The path of a packet from `packets()`.
+    public func pathView(ofPacket id: Int) -> PathView? {
+        guard let entry = heardPackets.first(where: { $0.id == id }), let packet = try? FrameCodec.decodePacket(entry.raw),
+              packet.routeType == .flood || packet.routeType == .transportFlood
+        else { return nil }
+        let size = packet.pathLength.hashSize
+        let ids = stride(from: 0, to: packet.path.count, by: size).map { packet.path.dropFirst($0).prefix(size) }
+        var senderKey: Data?
+        if packet.payloadType == MeshPacket.payloadTypeAdvert { senderKey = (try? FrameCodec.decodeAdvert(packet.payload))?.publicKey }
+        let name = senderKey.flatMap { key in contacts.first { $0.publicKey == key }?.name }
+        return pathView(ids: ids, sender: name, senderKey: senderKey)
+    }
+
+    private func pathView(ids: [Data], sender: String?, senderKey: Data?) -> PathView {
+        let senderContact = contacts.first { c in senderKey.map { c.publicKey == $0 } ?? (c.name == sender) }
+        let senderPosition = senderContact.flatMap { c in c.latitude.flatMap { lat in c.longitude.map { (lat, $0) } } }
+        var previous = senderPosition
+        let hops = ids.map { id -> PathView.Hop in
+            let candidates = contacts.filter { ($0.type == .repeater || $0.type == .room) && $0.publicKey.prefix(id.count) == id }
+            let located = candidates.filter { $0.latitude != nil && $0.longitude != nil }
+            var placed: Contact?
+            if candidates.count == 1 {
+                placed = located.first
+            } else if let from = previous {
+                placed = located.min { Self.kilometres(from.0, from.1, $0.latitude!, $0.longitude!) < Self.kilometres(from.0, from.1, $1.latitude!, $1.longitude!) }
+            }
+            if let placed, let lat = placed.latitude, let lon = placed.longitude { previous = (lat, lon) }
+            return PathView.Hop(id: id, candidates: candidates, placed: placed)
+        }
+        let me = device.flatMap { d in d.latitude.flatMap { lat in d.longitude.map { (lat, $0) } } }
+        return PathView(sender: sender, senderPosition: senderPosition, hops: hops, myPosition: me)
+    }
+
+    /// `via <repeater> · <n> hop(s) · SNR <x>`, `direct from sender · SNR <x>` or `direct route · SNR <x>`.
+    public func detailsText(of message: ChatMessage) -> String? {
+        guard let details = message.details else { return nil }
+        var parts: [String] = []
+        switch details.hops {
+        case nil: parts.append("direct route")
+        case 0: parts.append("direct from sender")
+        case let hops?:
+            if let hop = details.lastHop { parts.append("via \(relayLabel(hop))") }
+            parts.append("\(hops) hop\(hops == 1 ? "" : "s")")
+        }
+        if let snr = details.snr { parts.append(String(format: "SNR %.1f", snr)) }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: Reception
+
+    /// The radio's clock now, estimated from the offset measured at connection.
+    private var radioNow: UInt32 { UInt32(max(0, now().timeIntervalSince1970 + radioClockOffset)) }
+
+    private func countPacket(snr: Double) {
+        let date = now()
+        packetTimes.append(date)
+        packetTimes.removeAll { date.timeIntervalSince($0) >= Reception.window }
+        lastPacket = (date, snr)
+    }
+
+    /// What the radio has been hearing, as of `date`.
+    public func reception(at date: Date) -> Reception {
+        var warnings: [String] = []
+        if let radio = device?.radio {
+            let preset = RadioParameters.euUKNarrow
+            if radio.frequencyKHz != preset.frequencyKHz {
+                warnings.append(String(
+                    format: "frequency %.3f MHz, the EU/UK Narrow preset is %.3f MHz",
+                    Double(radio.frequencyKHz) / 1000, Double(preset.frequencyKHz) / 1000))
+            }
+            if radio.bandwidthHz != preset.bandwidthHz {
+                warnings.append(String(
+                    format: "bandwidth %.1f kHz, the EU/UK Narrow preset is %.1f kHz",
+                    Double(radio.bandwidthHz) / 1000, Double(preset.bandwidthHz) / 1000))
+            }
+            if radio.spreadingFactor != preset.spreadingFactor {
+                warnings.append("spreading factor \(radio.spreadingFactor), the EU/UK Narrow preset is \(preset.spreadingFactor)")
+            }
+        }
+        if connection.isConnected, let since = lastPacket?.date ?? connectedAt,
+           date.timeIntervalSince(since) >= Reception.silenceWarning {
+            let minutes = Int(Reception.silenceWarning / 60)
+            warnings.append("nothing heard for \(minutes) min. If others are active, check antenna, frequency, location")
+        }
+        return Reception(
+            recentPackets: packetTimes.filter { date.timeIntervalSince($0) < Reception.window }.count,
+            lastPacket: lastPacket.map { (Int(date.timeIntervalSince($0.date)), $0.snr) },
+            warnings: warnings)
+    }
+
+    /// Seconds since the radio last heard `contact`, as of `date`; nil if unknown.
+    public func lastHeardAge(of contact: Contact, at date: Date) -> Int? {
+        guard let heard = contact.lastHeard else { return nil }
+        let radioDate = date.timeIntervalSince1970 + radioClockOffset
+        return max(0, Int(radioDate) - Int(heard))
+    }
+
+    private func upsert(_ frame: ContactFrame) {
+        if let index = contacts.firstIndex(where: { $0.publicKey == frame.publicKey }) {
+            contacts[index].update(from: frame)
+        } else {
+            contacts.append(Contact(frame))
+            applyHeardAdvert(to: contacts.count - 1)
+        }
+    }
+
+    /// Every packet the radio receives is logged (firmware Dispatcher.cpp:199), before the radio
+    /// processes it. For adverts this gives the hops travelled and the SNR of the last hop.
+    private func heard(_ raw: Data, snr: Double) {
+        guard let packet = try? FrameCodec.decodePacket(raw), packet.payloadType == MeshPacket.payloadTypeAdvert,
+              let advert = try? FrameCodec.decodeAdvert(packet.payload)
+        else { return }
+        let hops = packet.pathLength.hops
+        if let known = heardAdverts[advert.publicKey], known.timestamp == advert.timestamp, known.hops <= hops {
+            return  // a repeated copy of an advert already heard with fewer hops
+        }
+        if let known = heardAdverts[advert.publicKey], known.timestamp > advert.timestamp { return }
+        heardAdverts[advert.publicKey] = (advert.timestamp, hops, snr)
+        if let index = contacts.firstIndex(where: { $0.publicKey == advert.publicKey }) {
+            applyHeardAdvert(to: index)
+        }
+    }
+
+    private func applyHeardAdvert(to index: Int) {
+        guard let heard = heardAdverts[contacts[index].publicKey] else { return }
+        contacts[index].lastAdvertHops = heard.hops
+        contacts[index].lastAdvertSNR = heard.snr
+    }
+
+    private func receive(_ response: Response) {
+        switch response {
+        case .contactMessage(let m):
+            // A message refreshes the sender's lastmod on the radio (BaseChatMesh.cpp:240/294).
+            if let index = contacts.firstIndex(where: { $0.publicKey.prefix(6) == m.senderPrefix }) {
+                contacts[index].lastHeard = radioNow
+            }
+            let sender = contacts.first { $0.publicKey.prefix(6) == m.senderPrefix }?.name
+                ?? m.senderPrefix.map { String(format: "%02x", $0) }.joined()
+            let details = MessageDetails(hops: m.pathLength.isUnknown ? nil : m.pathLength.hops, snr: m.snr)
+            if let hops = details.hops { noteHops("name:" + sender, hops: hops, kind: .message, key: nil) }
+            var message = ChatMessage(direction: .incoming(sender: sender), text: m.text, details: details)
+            message.sentAt = Date(timeIntervalSince1970: TimeInterval(m.timestamp))
+            append(message, to: .contact(sender))
+        case .channelMessage(let m):
+            // Channel text is "<sender>: <message>" (firmware BaseChatMesh.cpp:523).
+            let parts = m.text.split(separator: ":", maxSplits: 1)
+            let (sender, text) = parts.count == 2
+                ? (String(parts[0]), parts[1].trimmingCharacters(in: .whitespaces))
+                : ("?", m.text)
+            let details = MessageDetails(
+                hops: m.pathLength.isUnknown ? nil : m.pathLength.hops, snr: m.snr, path: path(of: m))
+            if let hops = details.hops { noteHops("name:" + sender, hops: hops, kind: .message, key: nil) }
+            var message = ChatMessage(direction: .incoming(sender: sender), text: text, details: details)
+            message.sentAt = Date(timeIntervalSince1970: TimeInterval(m.timestamp))
+            append(message, to: .channel(m.channel))
+        default:
+            break
+        }
+    }
+}

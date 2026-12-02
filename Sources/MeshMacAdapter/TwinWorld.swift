@@ -1,0 +1,194 @@
+import MeshCoreKit
+import MeshStore
+import SpecKit
+
+/// In-process world for the fast runner: the Store driven as the UI would, the radio replaced by the twin.
+@MainActor
+public final class TwinWorld: SpecWorld {
+    public let tracker = WorkTracker()
+    public let clock = TestClock(seconds: RadioTwin.now)
+    public let twin: RadioTwin
+    public private(set) var transport: MockTransport
+    public private(set) var client: MeshCoreClient
+    public private(set) var store: MeshStore
+    /// The app's "disk": survives `restarts the app`.
+    public let history = InMemoryHistoryStorage()
+    /// First frame log id of the current `WHEN` (the `frame log` projection starts there).
+    private var frameLogMark = 0
+
+    public init() {
+        let clock = self.clock
+        twin = RadioTwin(clock: clock)
+        transport = MockTransport(twin: twin, tracker: tracker)
+        client = MeshCoreClient(transport: transport, tracker: tracker, clock: { RadioTwin.now })
+        store = MeshStore(client: client, tracker: tracker, history: history, now: { clock.date })
+    }
+
+    /// A fresh app on the same disk and radio: reloads the history, then reconnects to the last radio (as the
+    /// app does at launch).
+    private func restart() async throws {
+        store.disconnect()
+        try await settle()
+        let clock = self.clock
+        transport = MockTransport(twin: twin, tracker: tracker)
+        client = MeshCoreClient(transport: transport, tracker: tracker, clock: { RadioTwin.now })
+        store = MeshStore(client: client, tracker: tracker, history: history, now: { clock.date })
+        twin.isVisible = true
+        store.connect(to: twin.deviceName)
+    }
+
+    public func setUp(radio: RadioSetup?, app: AppGiven?) async throws {
+        if let radio { twin.load(radio) }
+        guard app == .connected else { return }
+        guard !twin.deviceName.isEmpty else { throw SetupError("GIVEN app connected needs GIVEN radio with a device") }
+        twin.isVisible = true
+        store.connect(to: twin.deviceName)
+        try await settle()
+        guard store.connection == .connected(twin.deviceName) else {
+            throw SetupError("could not connect to the twin: \(store.lastError ?? "\(store.connection)")")
+        }
+    }
+
+    public func perform(_ action: UserAction) async throws {
+        twin.clearReceived()
+        frameLogMark = store.nextFrameLogID
+        switch action {
+        case .scans: store.scan()
+        case .connects(let name): store.connect(to: name)
+        case .disconnects: store.disconnect()
+        case .opensChat(.contact(let name)): store.open(.contact(name))
+        case .opensChat(.publicChannel): store.open(.publicChannel)
+        case .opensChat(.channel(let name)): store.open(try channelChat(name))
+        case .sends(let text): store.send(text)
+        case .sendsAdvert(.zeroHop): store.sendAdvert(.zeroHop)
+        case .sendsAdvert(.flood): store.sendAdvert(.flood)
+        case .opensNeighbours: break  // a view selection; the projection reads the Store
+        case .discoversRepeaters: store.discoverRepeaters()
+        case .restartsApp: try await restart()
+        case .opensSpotFinder: store.openSpotFinder()
+        case .pings(let name): store.ping(name)
+        case .repliesTo(let name): store.reply(to: name)
+        case .opensRadioSettings: store.readRadioSettings()
+        case .applies(let change): store.apply(Self.change(change))
+        case .appliesTogether(let changes): store.apply(changes.map(Self.change))
+        case .types(let text): store.type(text)
+        case .picks(let name): store.pick(name)
+        case .sendsDraft: store.sendDraft()
+        case .closesSpotFinder: store.closeSpotFinder()
+        case .keepsHistory(.publicChannel): store.setKeepHistory(.publicChannel, true)
+        case .keepsHistory(.channel(let name)): store.setKeepHistory(try channelChat(name), true)
+        case .keepsHistory(.contact): break  // direct messages are always kept
+        case .deletesHistory(.publicChannel): store.deleteHistory(.publicChannel)
+        case .deletesHistory(.channel(let name)): store.deleteHistory(try channelChat(name))
+        case .deletesHistory(.contact(let name)): store.deleteHistory(.contact(name))
+        }
+    }
+
+    public func trigger(_ event: RadioEvent) async throws {
+        twin.clearReceived()
+        frameLogMark = store.nextFrameLogID
+        switch event {
+        case .visible(let name): transport.radioVisible(name)
+        case .disconnects: transport.radioDropped()
+        default: transport.deliver(twin.apply(event))
+        }
+    }
+
+    public func advanceTime(seconds: Int) async throws {
+        twin.clearReceived()
+        frameLogMark = store.nextFrameLogID
+        clock.advance(by: seconds)
+        store.tick()  // the app's periodic work, as its timer would run it
+    }
+
+    /// Waits until every effect of the last step has been processed (no sleeping on a timer).
+    public func settle() async throws {
+        let tracker = self.tracker
+        let settled = await withTaskGroup(of: Bool.self) { group in
+            group.addTask { await tracker.waitUntilIdle(); return true }
+            group.addTask { try? await Task.sleep(for: .seconds(2)); return false }
+            let first = await group.next()!
+            group.cancelAll()
+            return first
+        }
+        if !settled { throw SetupError("the app did not settle within 2 s (work still in flight)") }
+    }
+
+    public func project(_ projection: Projection) async -> [String] {
+        switch projection {
+        case .status: Printers.status(store)
+        case .devices: Printers.devices(store)
+        case .device: Printers.device(store)
+        case .contacts: Printers.contacts(store)
+        case .neighbours: Printers.neighbours(store)
+        case .chat(.publicChannel): Printers.chat(store, .publicChannel)
+        case .chat(.channel(let name)): (try? channelChat(name)).map { Printers.chat(store, $0) } ?? ["(no channel named \(name))"]
+        case .channels: Printers.channels(store)
+        case .unread: Printers.unread(store)
+        case .directRepeaters: Printers.directRepeaters(store)
+        case .farthest: Printers.farthest(store)
+        case .activity: Printers.activity(store)
+        case .discovery: Printers.discovery(store)
+        case .airtime: Printers.airtime(store)
+        case .spotFinder: Printers.spotFinder(store)
+        case .ping: Printers.ping(store)
+        case .draft: Printers.draft(store)
+        case .radioSettings: Printers.radioSettings(store)
+        case .radioSetting(let name): Printers.radioSetting(store, name)
+        case .settingsMessage: Printers.settingsMessage(store)
+        case .regionCheck(let name): Printers.regionCheck(store, name)
+        case .error: store.lastError.map { [$0] } ?? []
+        case .advertStatus: Printers.advertStatus(store)
+        case .mentionSuggestions: store.mentionSuggestions
+        case .mentionsOfMe(.publicChannel): Printers.mentionsOfMe(store, .publicChannel)
+        case .mentionsOfMe(.contact(let name)): Printers.mentionsOfMe(store, .contact(name))
+        case .mentionsOfMe(.channel(let name)):
+            (try? channelChat(name)).map { Printers.mentionsOfMe(store, $0) } ?? ["(no channel named \(name))"]
+        case .packets: Printers.packets(store)
+        case .node(let name): Printers.node(store, name)
+        case .pathOfLastMessage(.publicChannel): Printers.pathOfLastMessage(store, .publicChannel)
+        case .pathOfLastMessage(.contact(let name)): Printers.pathOfLastMessage(store, .contact(name))
+        case .pathOfLastMessage(.channel(let name)):
+            (try? channelChat(name)).map { Printers.pathOfLastMessage(store, $0) } ?? ["(no channel named \(name))"]
+        case .pathOfPacket(let n): Printers.pathOfPacket(store, n)
+        case .messageTimes(.publicChannel): Printers.messageTimes(store, .publicChannel)
+        case .messageTimes(.contact(let name)): Printers.messageTimes(store, .contact(name))
+        case .messageTimes(.channel(let name)):
+            (try? channelChat(name)).map { Printers.messageTimes(store, $0) } ?? ["(no channel named \(name))"]
+        case .messageDetails(.publicChannel): Printers.messageDetails(store, .publicChannel)
+        case .messageDetails(.contact(let name)): Printers.messageDetails(store, .contact(name))
+        case .messageDetails(.channel(let name)):
+            (try? channelChat(name)).map { Printers.messageDetails(store, $0) } ?? ["(no channel named \(name))"]
+        case .chat(.contact(let name)): Printers.chat(store, .contact(name))
+        case .radioReceives: twin.received
+        case .frameLog: Printers.frameLog(store, since: frameLogMark)
+        case .reception: Printers.reception(store)
+        case .lastHeard: Printers.lastHeard(store)
+        }
+    }
+}
+
+extension TwinWorld {
+    /// Scenario vocabulary → the Store's change.
+    static func change(_ change: SettingChange) -> MeshStore.Change {
+        switch change {
+        case .airtimeLimit(let p): .airtimeLimit(percent: p)
+        case .locationSharing(let on): .locationSharing(on)
+        case .transmitPower(let dBm): .transmitPower(dBm: dBm)
+        case .autoAddAll: .autoAddAll
+        case .autoAdd(let types, let hops): .autoAdd(types: types, upToHops: hops)
+        case .pathHashSize(let bytes): .pathHashSize(bytes: bytes)
+        case .defaultRegion(let name): .defaultRegion(name)
+        }
+    }
+
+    func channelChat(_ name: String) throws -> ChatID {
+        guard let slot = store.channels.first(where: { $0.name == name }) else { throw SetupError("no channel named \(name)") }
+        return .channel(slot.index)
+    }
+}
+
+struct SetupError: Error, CustomStringConvertible {
+    var description: String
+    init(_ description: String) { self.description = description }
+}

@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "ask": [
+      "Edit(./Specs/**)",
+      "Write(./Specs/**)"
+    ]
+  }
+}

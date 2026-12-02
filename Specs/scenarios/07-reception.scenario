@@ -1,0 +1,71 @@
+# Reception: what the radio has been hearing, so a silent radio gets noticed.
+# Counted from the radio's RX log, in memory only. Nothing is transmitted.
+# A quiet mesh can be silent for a long time (repeaters flood-advert every 47 h by default,
+# companions only on demand), so the silence warning waits 60 minutes and only suggests checks.
+# Radio settings are compared with the EU/UK Narrow preset on frequency, bandwidth and spreading
+# factor; the coding rate is not compared (each LoRa packet header carries its own).
+
+SCENARIO Packets heard are counted, with the last one's SNR
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio hears packet snr=-12.5
+WHEN time passes 2 min
+WHEN radio hears packet snr=4.0
+WHEN time passes 1 min
+THEN reception
+  heard  2 packets in the last 10 min
+  last  1 min ago  SNR 4.0
+
+SCENARIO Packets older than 10 minutes are no longer counted
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio hears packet snr=4.0
+WHEN time passes 11 min
+THEN reception
+  heard  0 packets in the last 10 min
+  last  11 min ago  SNR 4.0
+
+SCENARIO A radio that hears nothing for 60 minutes shows a warning
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN time passes 60 min
+THEN reception
+  heard  0 packets in the last 10 min
+  last  never
+  warning  nothing heard for 60 min. If others are active, check antenna, frequency, location
+
+SCENARIO A radio off the EU/UK Narrow frequency shows a warning
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 freq=869.495
+GIVEN app disconnected
+WHEN radio visible MeshCore-Base
+WHEN user connects MeshCore-Base
+THEN reception
+  heard  0 packets in the last 10 min
+  last  never
+  warning  frequency 869.495 MHz, the EU/UK Narrow preset is 869.618 MHz
+
+SCENARIO Contacts show when the radio last heard them
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0 heard=45m
+  contact Giulia type=companion path=2 heard=3d
+GIVEN app disconnected
+WHEN radio visible MeshCore-Base
+WHEN user connects MeshCore-Base
+THEN last heard
+  Giulia  3 days ago
+  Rocca  45 min ago
+
+SCENARIO An advert refreshes the contact's last heard time
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0 heard=45m
+GIVEN app connected
+WHEN radio advert Rocca type=repeater path=1
+WHEN time passes 2 min
+THEN last heard
+  Rocca  2 min ago

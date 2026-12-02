@@ -1,0 +1,53 @@
+# Channels: the radio has up to 40 channel slots; slot 0 is Public. The app lists the slots in use and keeps
+# one chat per channel. Channel keys stay in memory only, never shown or stored; they are used to recognise
+# copies of my own messages. A name starting with "#" is a hashtag channel (key derived from the name).
+
+SCENARIO The radio's channels are listed after connecting
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 Club
+  channel 3 #demo
+GIVEN app disconnected
+WHEN radio visible MeshCore-Base
+WHEN user connects MeshCore-Base
+THEN channels
+  0  Public
+  1  Club
+  3  #demo
+
+SCENARIO A message on a channel appears in that channel only
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 Club
+  channel 3 #demo
+GIVEN app connected
+WHEN radio channel message from=Marco "test 1 2 3" channel=#demo
+THEN chat channel #demo
+  < Marco: test 1 2 3
+THEN chat public channel
+
+SCENARIO Sending in a channel goes to that channel's slot
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 Club
+  channel 3 #demo
+GIVEN app connected
+WHEN user opens chat channel #demo
+WHEN user sends "prova"
+THEN radio receives
+  send_channel  channel=3  "prova"
+THEN chat channel #demo
+  > prova  [sent]
+
+SCENARIO Repeats are recognised in any channel
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  channel 1 Club
+  channel 3 #demo
+GIVEN app connected
+WHEN user opens chat channel #demo
+WHEN user sends "prova"
+WHEN radio hears my message "prova" via=Rocca
+THEN chat channel #demo
+  > prova  [sent, repeated by Rocca]

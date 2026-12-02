@@ -1,0 +1,375 @@
+import Foundation
+
+/// What the client reports to the app.
+public enum ClientEvent: Sendable, Equatable {
+    case bluetoothState(BluetoothState)
+    case deviceDiscovered(name: String)
+    case disconnected(reason: String?)
+    case push(Push)
+    /// Every frame exchanged with the radio, for the frame log.
+    case frame(FrameDirection, Data)
+}
+
+/// Result of connecting: what the startup sequence returned.
+public struct ConnectedRadio: Sendable, Equatable {
+    public var selfInfo: SelfInfo
+    public var deviceInfo: DeviceInfoFrame
+    public var contacts: [ContactFrame]
+    public var contactsLastModified: UInt32
+    /// The radio's clock at connection time, seconds since 1970.
+    public var radioTime: UInt32
+}
+
+public enum ClientError: Error, Sendable, Equatable, CustomStringConvertible {
+    case radioError(code: UInt8?)
+    case timeout(String)
+    case unexpectedReply(String)
+    case notConnected
+
+    public var description: String {
+        switch self {
+        case .radioError(let code): "radio replied with error \(code.map(String.init) ?? "")"
+        case .timeout(let what): "timed out waiting for the reply to \(what)"
+        case .unexpectedReply(let what): "unexpected reply: \(what)"
+        case .notConnected: "not connected"
+        }
+    }
+}
+
+/// Speaks the companion protocol over any `Transport`: one command in flight at a time, replies matched
+/// to the command, pushes forwarded as events. Transport-agnostic and UI-agnostic.
+public actor MeshCoreClient {
+    public nonisolated let events: AsyncStream<ClientEvent>
+    private let sink: AsyncStream<ClientEvent>.Continuation
+    private let transport: Transport
+    private let tracker: WorkTracker?
+    private let clock: @Sendable () -> UInt32
+    private let replyTimeout: Duration
+
+    private struct Pending {
+        var id: Int
+        var name: String
+        var collected: [Response] = []
+        var isLast: (Response) -> Bool
+        var continuation: CheckedContinuation<[Response], Error>
+        /// Bumped on every reply, so only the newest timeout timer can fire.
+        var timer = 0
+    }
+
+    private var pending: Pending?
+    private var nextID = 0
+    /// Callers waiting for their turn (one command in flight).
+    private var queue: [CheckedContinuation<Void, Never>] = []
+    private var busy = false
+
+    /// - Parameters:
+    ///   - tracker: test hook, see `WorkTracker`.
+    ///   - clock: seconds since 1970 for message timestamps.
+    public init(
+        transport: Transport,
+        tracker: WorkTracker? = nil,
+        replyTimeout: Duration = .seconds(5),  // spec "best practices": default timeout 5 s
+        clock: @escaping @Sendable () -> UInt32 = { UInt32(Date().timeIntervalSince1970) }
+    ) {
+        (events, sink) = AsyncStream.makeStream(of: ClientEvent.self)
+        self.transport = transport
+        self.tracker = tracker
+        self.clock = clock
+        self.replyTimeout = replyTimeout
+        Task { await self.consumeTransportEvents() }
+    }
+
+    // MARK: Public API
+
+    public nonisolated func startScan() { transport.startScan() }
+    public nonisolated func stopScan() { transport.stopScan() }
+
+    /// Connects and runs the startup sequence (spec "connection / startup"). If the startup fails, the link
+    /// is closed again, so a new attempt can start from scratch.
+    public func connect(name: String) async throws -> ConnectedRadio {
+        try await transport.connect(name: name)
+        do {
+            return try await startup()
+        } catch {
+            transport.disconnect()
+            throw error
+        }
+    }
+
+    private func startup() async throws -> ConnectedRadio {
+        let selfInfo = try await single(.appStart(appName: "MeshMac")) {
+            if case .selfInfo(let info) = $0 { info } else { nil }
+        }
+        let deviceInfo = try await single(.deviceQuery(appVersion: 3)) {
+            if case .deviceInfo(let info) = $0 { info } else { nil }
+        }
+        let radioTime = try await single(.getDeviceTime) {
+            if case .currentTime(let time) = $0 { time } else { nil }
+        }
+        let (contacts, lastmod) = try await getContacts(since: nil)
+        return ConnectedRadio(
+            selfInfo: selfInfo, deviceInfo: deviceInfo, contacts: contacts, contactsLastModified: lastmod,
+            radioTime: radioTime)
+    }
+
+    public nonisolated func disconnect() { transport.disconnect() }
+
+    public func getContacts(since: UInt32?) async throws -> (contacts: [ContactFrame], lastModified: UInt32) {
+        let replies = try await request(.getContacts(since: since)) {
+            if case .endOfContacts = $0 { true } else { false }
+        }
+        var contacts: [ContactFrame] = []
+        var lastmod: UInt32 = since ?? 0
+        for reply in replies {
+            switch reply {
+            case .contact(let contact): contacts.append(contact)
+            case .endOfContacts(let value): lastmod = value
+            default: break
+            }
+        }
+        return (contacts, lastmod)
+    }
+
+    /// Fetches every queued message (each one is removed from the radio's queue).
+    public func syncMessages() async throws -> [Response] {
+        var messages: [Response] = []
+        while true {
+            let reply = try await single(.syncNextMessage) { reply -> Response? in
+                switch reply {
+                case .contactMessage, .channelMessage, .noMoreMessages: reply
+                default: nil
+                }
+            }
+            if case .noMoreMessages = reply { return messages }
+            messages.append(reply)
+        }
+    }
+
+    /// Returns the expected ack code for delivery confirmation.
+    public func sendText(to recipientPrefix: Data, text: String) async throws -> UInt32 {
+        let command = Command.sendText(type: .plain, attempt: 0, timestamp: clock(), recipientPrefix: recipientPrefix, text: text)
+        return try await single(command) {
+            if case .sent(_, let ack, _) = $0 { ack } else { nil }
+        }
+    }
+
+    /// Returns the timestamp sent with the message (it is part of the encrypted packet).
+    @discardableResult
+    public func sendChannelText(channel: UInt8, text: String) async throws -> UInt32 {
+        let timestamp = clock()
+        try await expectOK(.sendChannelText(channel: channel, timestamp: timestamp, text: text))
+        return timestamp
+    }
+
+    /// A channel slot's name and key. The key stays in memory: never print or store it.
+    public func getChannel(_ index: UInt8) async throws -> (name: String, secret: Data) {
+        try await single(.getChannel(index: index)) {
+            if case .channelInfo(_, let name, let secret) = $0 { (name, secret) } else { nil }
+        }
+    }
+
+    /// The radio's counters (GET_STATS radio): local query, nothing transmitted.
+    public func radioStats() async throws -> (noiseFloor: Int16, txAirSeconds: UInt32, rxAirSeconds: UInt32) {
+        try await single(.getStats(type: 1)) {
+            if case .statsRadio(let noise, _, _, let tx, let rx) = $0 { (noise, tx, rx) } else { nil }
+        }
+    }
+
+    /// Sends a trace along `path` (one ID per hop); returns the radio's timeout in milliseconds. Transmits.
+    public func sendTracePath(tag: UInt32, path: Data, hashSize: Int = 1) async throws -> UInt32 {
+        let flags = UInt8(hashSize == 4 ? 2 : hashSize == 2 ? 1 : 0)
+        return try await single(.sendTracePath(tag: tag, auth: 0, flags: flags, path: path)) {
+            if case .sent(_, let ack, let timeout) = $0, ack == tag { timeout } else { nil }
+        }
+    }
+
+    /// Sends a setting command and waits for OK. Changes the radio: only on the user's confirmed Apply.
+    public func applySetting(_ command: Command) async throws {
+        try await expectOK(command)
+    }
+
+    /// SELF_INFO again (APP_START), to read settings back after a change.
+    public func readSelfInfo() async throws -> SelfInfo {
+        try await single(.appStart(appName: "MeshMac")) { if case .selfInfo(let info) = $0 { info } else { nil } }
+    }
+
+    /// DEVICE_INFO again (DEVICE_QUERY), to read settings back after a change.
+    public func readDeviceInfo() async throws -> DeviceInfoFrame {
+        try await single(.deviceQuery(appVersion: 3)) { if case .deviceInfo(let info) = $0 { info } else { nil } }
+    }
+
+    public func readDefaultRegion() async throws -> String? {
+        let name: String = try await single(.getDefaultFloodScope) { reply -> String? in
+            if case .defaultFloodScope(let name, _) = reply { name ?? "" } else { nil }
+        }
+        return name.isEmpty ? nil : name
+    }
+
+    public func readTuning() async throws -> (rxDelay: Double, airtimeFactor: Double) {
+        try await single(.getTuningParams) { if case .tuningParams(let rx, let af) = $0 { (rx, af) } else { nil } }
+    }
+
+    public func readAutoAdd() async throws -> (config: UInt8, maxHops: UInt8) {
+        try await single(.getAutoAddConfig) { if case .autoAddConfig(let c, let h) = $0 { (c, h) } else { nil } }
+    }
+
+    /// The radio's settings that are not in SELF_INFO / DEVICE_INFO. Local queries, nothing transmitted.
+    public func readSettings() async throws -> RadioSettingsReport {
+        let tuning = try await readTuning()
+        let autoAdd = try await single(.getAutoAddConfig) { if case .autoAddConfig(let c, let h) = $0 { (c, h) } else { nil } }
+        let scope = try await single(.getDefaultFloodScope) { if case .defaultFloodScope(let name, _) = $0 { name ?? "" } else { nil } }
+        let battery = try await single(.getBattAndStorage) { if case .battAndStorage(let mv, _, _) = $0 { mv } else { nil } }
+        return RadioSettingsReport(
+            rxDelay: tuning.rxDelay, airtimeFactor: tuning.airtimeFactor, autoAddConfig: autoAdd.0, autoAddMaxHops: autoAdd.1,
+            defaultScope: scope.isEmpty ? nil : scope, batteryMillivolts: battery)
+    }
+
+    /// The radio's packet counters (GET_STATS packets): local query, nothing transmitted.
+    public func packetStats() async throws -> PacketStats {
+        try await single(.getStats(type: 2)) { if case .statsPackets(let p) = $0 { p } else { nil } }
+    }
+
+    /// Sends a control payload zero-hop (e.g. a discovery request).
+    public func sendControlData(_ payload: Data) async throws {
+        try await expectOK(.sendControlData(payload))
+    }
+
+    public func sendSelfAdvert(_ mode: AdvertMode) async throws {
+        try await expectOK(.sendSelfAdvert(mode))
+    }
+
+    // MARK: Request / response
+
+    private func expectOK(_ command: Command) async throws {
+        _ = try await single(command) { if case .ok = $0 { () } else { nil } }
+    }
+
+    /// Sends a command whose reply is one frame, extracted by `extract`.
+    private func single<T>(_ command: Command, _ extract: @escaping (Response) -> T?) async throws -> T {
+        let replies = try await request(command) { extract($0) != nil }
+        guard let last = replies.last, let value = extract(last) else {
+            throw ClientError.unexpectedReply(command.name)
+        }
+        return value
+    }
+
+    /// Sends a command and collects responses until `isLast` matches. One command in flight at a time.
+    private func request(_ command: Command, until isLast: @escaping (Response) -> Bool) async throws -> [Response] {
+        await waitForTurn()
+        defer { releaseTurn() }
+
+        nextID += 1
+        let id = nextID
+        return try await withCheckedThrowingContinuation { continuation in
+            pending = Pending(id: id, name: command.name, isLast: isLast, continuation: continuation)
+            let frame = FrameCodec.encode(command)
+            emit(.frame(.appToRadio, frame))
+            Task {
+                do {
+                    try await self.transport.send(frame)
+                } catch {
+                    self.fail(id: id, error)
+                }
+            }
+            startTimer(id: id)
+        }
+    }
+
+    /// The timeout counts from the last frame received, not from the command: a long reply (e.g. hundreds
+    /// of contacts, one frame each) is fine as long as frames keep coming.
+    private func startTimer(id: Int) {
+        guard var current = pending, current.id == id else { return }
+        current.timer += 1
+        pending = current
+        let timer = current.timer
+        let name = current.name
+        Task {
+            try? await Task.sleep(for: self.replyTimeout)
+            self.expire(id: id, timer: timer, name: name)
+        }
+    }
+
+    private func expire(id: Int, timer: Int, name: String) {
+        guard let current = pending, current.id == id, current.timer == timer else { return }
+        fail(id: id, ClientError.timeout(name))
+    }
+
+    private func waitForTurn() async {
+        if !busy {
+            busy = true
+            return
+        }
+        await withCheckedContinuation { queue.append($0) }
+    }
+
+    private func releaseTurn() {
+        if queue.isEmpty {
+            busy = false
+        } else {
+            queue.removeFirst().resume()
+        }
+    }
+
+    private func fail(id: Int, _ error: Error) {
+        guard let current = pending, current.id == id else { return }
+        pending = nil
+        current.continuation.resume(throwing: error)
+    }
+
+    // MARK: Incoming
+
+    private func consumeTransportEvents() async {
+        for await event in transport.events {
+            handle(event)
+            tracker.end()
+        }
+    }
+
+    private func handle(_ event: TransportEvent) {
+        switch event {
+        case .frame(let data):
+            emit(.frame(.radioToApp, data))
+            guard let frame = try? FrameCodec.decodeRadioFrame(data) else { return }
+            switch frame {
+            case .push(let push):
+                emit(.push(push))
+            case .response(let response):
+                handle(response)
+            }
+        case .disconnected(let reason):
+            if let current = pending {
+                pending = nil
+                current.continuation.resume(throwing: ClientError.notConnected)
+            }
+            emit(.disconnected(reason: reason))
+        case .deviceDiscovered(let name):
+            emit(.deviceDiscovered(name: name))
+        case .bluetoothState(let state):
+            emit(.bluetoothState(state))
+        case .connected:
+            break
+        }
+    }
+
+    private func handle(_ response: Response) {
+        guard var current = pending else { return }  // unsolicited reply: ignore
+        if case .error(let code) = response {
+            pending = nil
+            current.continuation.resume(throwing: ClientError.radioError(code: code))
+            return
+        }
+        current.collected.append(response)
+        if current.isLast(response) {
+            pending = nil
+            current.continuation.resume(returning: current.collected)
+        } else {
+            pending = current
+            startTimer(id: current.id)
+        }
+    }
+
+    private func emit(_ event: ClientEvent) {
+        tracker.begin()
+        sink.yield(event)
+    }
+}

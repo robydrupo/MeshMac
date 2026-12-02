@@ -1,0 +1,50 @@
+# Unread counts: incoming messages in a chat I am not looking at. Opening the chat clears its count.
+# My own messages never count. In memory only: quitting the app resets them.
+
+SCENARIO Messages in chats I'm not looking at are counted
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+  channel 3 #demo
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+WHEN radio channel message from=Marco "ci sei?"
+WHEN radio channel message from=Luca "prova" channel=#demo
+WHEN radio message from=Giulia "ciao"
+THEN unread
+  public channel  2
+  channel #demo  1
+  Giulia  1
+
+SCENARIO Opening a chat clears its count
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+  channel 3 #demo
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+WHEN radio channel message from=Marco "ci sei?"
+WHEN radio channel message from=Luca "prova" channel=#demo
+WHEN radio message from=Giulia "ciao"
+WHEN user opens chat public channel
+THEN unread
+  channel #demo  1
+  Giulia  1
+
+SCENARIO Messages in the open chat are not counted
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN radio channel message from=Marco "ciao"
+THEN unread
+
+SCENARIO Messages that arrived while disconnected are counted after connecting
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  queued channel message from=Marco "buongiorno"
+GIVEN app disconnected
+WHEN radio visible MeshCore-Base
+WHEN user connects MeshCore-Base
+THEN unread
+  public channel  1

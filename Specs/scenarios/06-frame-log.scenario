@@ -1,0 +1,23 @@
+# The frame log panel shows every frame exchanged with the radio, decoded.
+# It lives in memory only: it is never written to disk.
+
+SCENARIO A command and its reply appear in the frame log
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user sends advert zero-hop
+THEN frame log
+  app→radio  07 00  send_advert  zero-hop
+  radio→app  00  ok
+
+SCENARIO A message from the mesh shows the whole exchange in the frame log
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "hi!"
+THEN frame log
+  radio→app  83  message_waiting
+  app→radio  0a  sync_next_message
+  radio→app  *  channel_message_v3  channel=0  snr=0.0  path=1 hop, 1-byte hash  type=plain  timestamp=1767225600  "Marco: hi!"
+  app→radio  0a  sync_next_message
+  radio→app  0a  no_more_messages

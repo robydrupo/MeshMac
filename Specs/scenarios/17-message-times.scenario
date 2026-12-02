@@ -1,0 +1,33 @@
+# Message times: received messages show when the sender sent them (the timestamp inside every message,
+# MyMesh.cpp:455, 564), mine when I sent them. Today: HH:mm; earlier days: d MMM HH:mm. The app uses the Mac's
+# time zone; scenarios use UTC so they give the same result on any machine. A sender with a wrong clock shows a
+# wrong time; the app also keeps when my radio received each message (shown on hover).
+
+SCENARIO Received messages show when they were sent
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+THEN message times public channel
+  00:00  < Marco: ciao
+
+SCENARIO My messages show when I sent them
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN time passes 5 min
+WHEN user opens chat public channel
+WHEN user sends "hello"
+THEN message times public channel
+  00:05  > hello  [sent]
+
+SCENARIO A message from an earlier day shows its date
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  queued channel message from=Marco "buongiorno"
+GIVEN app disconnected
+WHEN time passes 2880 min
+WHEN radio visible MeshCore-Base
+WHEN user connects MeshCore-Base
+THEN message times public channel
+  1 Jan 00:00  < Marco: buongiorno

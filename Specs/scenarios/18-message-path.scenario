@@ -1,0 +1,73 @@
+# Message path: every repeater a channel message (or any packet) came through, from the sender to me. A flood
+# packet's path holds one short ID per repeater, each appended when passed on (Mesh.cpp:348-349), so the first
+# is the repeater nearest the sender and the last the one I heard. IDs are matched to my contacts (repeaters and
+# room servers): unknown ones show as ?<hex>, shared ones as "A or B?". Positions come from my contacts.
+# For the map, a shared ID is placed at the candidate closest to the previous hop with a known position
+# (marked "?"). Direct messages cannot be matched to their packet (encrypted), so they have no path here.
+# Lines: "from <sender>", "<n>  <label>  [map: <choice>?]  [<lat>, <lon>]", "me  [<lat>, <lon>]". Memory only.
+
+SCENARIO The full path is listed in order
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca
+THEN path of last message public channel
+  from Marco
+  1  Colle
+  2  Rocca
+  me
+
+SCENARIO Unknown and shared IDs
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0 key=5a
+  contact Ripa type=repeater path=0 key=5a
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Faro,Rocca
+THEN path of last message public channel
+  from Marco
+  1  ?b5
+  2  Ripa or Rocca?
+  me
+
+SCENARIO Positions are shown when known
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 lat=10.0 lon=20.0
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1 lat=10.5 lon=20.0
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca
+THEN path of last message public channel
+  from Marco
+  1  Colle  10.500000, 20.000000
+  2  Rocca
+  me  10.000000, 20.000000
+
+SCENARIO A shared ID is placed by proximity on the map
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Colle type=repeater path=1 lat=10.5 lon=20.0
+  contact Rocca type=repeater path=0 key=5a lat=10.6 lon=20.0
+  contact Ripa type=repeater path=0 key=5a lat=12.0 lon=22.0
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca
+THEN path of last message public channel
+  from Marco
+  1  Colle  10.500000, 20.000000
+  2  Ripa or Rocca?  map: Rocca?  10.600000, 20.000000
+  me
+
+SCENARIO The path of a packet from the packet list
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio advert Sole type=companion path=2 via=Colle,Rocca
+THEN path of packet 1
+  from Sole
+  1  Colle
+  2  Rocca
+  me

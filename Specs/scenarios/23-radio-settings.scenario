@@ -1,0 +1,78 @@
+# Radio settings (phase 1, read-only): what the radio is set to, with suggestions. Opening the panel reads them
+# with local queries (nothing transmitted): SELF_INFO and DEVICE_INFO from the startup, plus GET_TUNING_PARAMS,
+# GET_AUTOADD_CONFIG, GET_DEFAULT_FLOOD_SCOPE and GET_BATT_AND_STORAGE (companion MyMesh.cpp, not on the spec page).
+# Suggestions come only from the firmware, the regulation or what the radio hears:
+# - frequency, bandwidth and SF vs the EU/UK Narrow preset;
+# - airtime limit = 1 / (1 + airtime_factor) (Dispatcher.cpp:42): above 10% in 869.4-869.65 MHz, suggest 10%,
+#   the EU duty cycle (ERC 70-03 h1.7); airtime_factor 9 gives exactly 10%;
+# - contacts at 90% or more of the radio's capacity: suggest auto-adding only nearby nodes;
+# - location sharing on: note that adverts carry my position;
+# - path hash size: MeshCore Italia recommends 2 bytes for most networks; 1 byte gets a note, 3 bytes a note that it
+#   is meant for very large networks (www.meshcoreitalia.it/2026/06/12/path-hash/);
+# - default region: when none (or a different one) is set and region-scoped packets are heard, the community region
+#   that most of them use (MeshCore Italia codes), with how many.
+# With auto-add on (manual_add 0) the radio adds every type (MyMesh.cpp:305-331).
+
+SCENARIO Recommended settings are marked ok
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings airtime=9
+GIVEN app connected
+WHEN user opens radio settings
+THEN radio settings
+  frequency  869.618 MHz  ok
+  bandwidth  62.5 kHz  ok
+  spreading factor  8  ok
+  coding rate  4/8
+  transmit power  10 dBm  max 22
+  airtime limit  10%  ok
+  path hash size  1 byte  note: MeshCore Italia recommends 2 bytes for most networks (repeaters need firmware 1.14+)
+  auto-add contacts  all types
+  contacts  0 of 350
+  location sharing  off  ok
+  default region  none
+  battery  4.10 V
+
+SCENARIO Suggestions for the airtime limit and location sharing
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings airtime=1 share-location=yes
+GIVEN app connected
+WHEN user opens radio settings
+THEN radio settings
+  frequency  869.618 MHz  ok
+  bandwidth  62.5 kHz  ok
+  spreading factor  8  ok
+  coding rate  4/8
+  transmit power  10 dBm  max 22
+  airtime limit  50%  suggest 10%: the EU duty-cycle limit for 869.4-869.65 MHz
+  path hash size  1 byte  note: MeshCore Italia recommends 2 bytes for most networks (repeaters need firmware 1.14+)
+  auto-add contacts  all types
+  contacts  0 of 350
+  location sharing  on  note: your adverts include your position
+  default region  none
+  battery  4.10 V
+
+SCENARIO A nearly full contact list suggests limiting auto-add
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings airtime=9 max-contacts=4
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+  contact Giulia type=companion path=2
+  contact Sole type=companion path=3
+GIVEN app connected
+WHEN user opens radio settings
+THEN radio settings
+  frequency  869.618 MHz  ok
+  bandwidth  62.5 kHz  ok
+  spreading factor  8  ok
+  coding rate  4/8
+  transmit power  10 dBm  max 22
+  airtime limit  10%  ok
+  path hash size  1 byte  note: MeshCore Italia recommends 2 bytes for most networks (repeaters need firmware 1.14+)
+  auto-add contacts  all types
+  contacts  4 of 4  suggest auto-adding only nearby nodes: the list is full
+  location sharing  off  ok
+  default region  none
+  battery  4.10 V

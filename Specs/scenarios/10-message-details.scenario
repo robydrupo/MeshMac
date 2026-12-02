@@ -1,0 +1,61 @@
+# Message details: under each incoming message, how it reached me. The radio reports hops and SNR with every
+# message (firmware MyMesh.cpp:440-460, 548-565); 0xFF hops = it came over a known (direct) route.
+# For channel messages the app also finds the packet heard just before (same encrypted bytes: it re-encrypts
+# the message the radio delivered, it never decrypts anything new): the last ID on its path is the repeater
+# I heard it from (each repeater appends its ID, Mesh.cpp:348-349). Direct messages use a key the app does
+# not have, so they show hops and SNR only. Memory only; nothing is transmitted.
+
+SCENARIO A channel message shows the repeater it came through
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca snr=-3.5
+THEN message details public channel
+  Marco: ciao  via Rocca · 2 hops · SNR -3.5
+
+SCENARIO A channel message heard straight from the sender
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" snr=6.0
+THEN message details public channel
+  Marco: ciao  direct from sender · SNR 6.0
+
+SCENARIO A channel message through a repeater not in my contacts
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Faro snr=-8.0
+THEN message details public channel
+  Marco: ciao  via an unknown repeater · 1 hop · SNR -8.0
+
+SCENARIO Details work in any channel
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  channel 3 #demo
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Rocca snr=1.5 channel=#demo
+THEN message details channel #demo
+  Marco: ciao  via Rocca · 1 hop · SNR 1.5
+
+SCENARIO A direct message shows hops and SNR
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+GIVEN app connected
+WHEN radio message from=Giulia "ciao" hops=2 snr=5.0
+THEN message details Giulia
+  Giulia: ciao  2 hops · SNR 5.0
+
+SCENARIO A direct message over a known route
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+GIVEN app connected
+WHEN radio message from=Giulia "ciao" route=direct snr=5.0
+THEN message details Giulia
+  Giulia: ciao  direct route · SNR 5.0

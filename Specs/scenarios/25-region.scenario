@@ -1,0 +1,62 @@
+# Default region (flood scope): my radio's floods carry a code computed from the region's key, and repeaters set up
+# for that region pass them on within it (SET_DEFAULT_FLOOD_SCOPE, companion MyMesh.cpp:1989-2005; key and code: see
+# codec/region-codes.md). MeshCore Italia uses lowercase codes without "#": "it" (national) and "it-laz", "it-tos", …
+# The app sends the name without "#" and its key, then reads it back. A region can be checked against what the
+# radio hears: how many region-scoped packets heard carry that region's code. Changing it: Apply + confirm only.
+
+SCENARIO Applying a default region sends its name and key
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies default region it-laz
+THEN radio receives
+  set_default_flood_scope  it-laz
+  get_default_flood_scope
+THEN radio setting default region
+  default region  it-laz
+
+SCENARIO A region typed with "#" or capitals is normalised
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies default region #IT-LAZ
+THEN radio receives
+  set_default_flood_scope  it-laz
+  get_default_flood_scope
+
+SCENARIO Clearing the default region
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings region=it-laz
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies default region none
+THEN radio receives
+  set_default_flood_scope  none
+  get_default_flood_scope
+THEN radio setting default region
+  default region  none
+
+SCENARIO The region most packets around me use is suggested
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio hears public message from=Marco "a" via=Rocca region=it-laz
+WHEN radio hears public message from=Luca "b" via=Rocca region=it-laz
+WHEN radio hears public message from=Sara "c" via=Rocca region=it-tos
+WHEN user opens radio settings
+THEN radio setting default region
+  default region  none  suggest it-laz: 2 of 3 region-scoped packets heard use it
+
+SCENARIO Checking a region against what the radio hears
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio hears public message from=Marco "a" via=Rocca region=it-laz
+WHEN radio hears public message from=Sara "c" via=Rocca region=it-tos
+THEN region check it-laz
+  it-laz  1 of 2 region-scoped packets heard match

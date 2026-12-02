@@ -1,0 +1,43 @@
+SCENARIO Connect to a visible radio
+TAGS hardware
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app disconnected
+WHEN radio visible MeshCore-Base
+WHEN user connects MeshCore-Base
+THEN status
+  Connected to MeshCore-Base
+THEN device
+  name  MeshCore-Base
+  key  *
+
+SCENARIO Automatic reconnection after a disconnection
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio disconnects
+THEN status
+  Reconnecting to MeshCore-Base…
+WHEN radio visible MeshCore-Base
+THEN status
+  Connected to MeshCore-Base
+
+SCENARIO A user-initiated disconnection does not reconnect
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user disconnects
+THEN status
+  Disconnected
+WHEN radio visible MeshCore-Base
+THEN status
+  Disconnected
+
+SCENARIO Visible radios are listed while scanning
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app disconnected
+WHEN user scans
+WHEN radio visible MeshCore-Base
+THEN devices
+  MeshCore-Base

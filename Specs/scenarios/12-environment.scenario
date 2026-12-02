@@ -1,0 +1,81 @@
+# Environment: who is close and whether the network works, from packets my radio already hears.
+# Passive, memory only, nothing transmitted.
+# Direct repeaters: each repeater appends its ID to a flood packet's path before passing it on
+# (firmware Mesh.cpp:348-349), so the last ID is the repeater I heard. Direct-routed packets have their path
+# consumed on the way (Mesh.cpp:335-340), so only flood packets count; a zero-hop advert from a repeater counts
+# too. Last 60 minutes, sorted by packets; SNR is the average.
+# Farthest: each node once, at the fewest hops it was heard with; distance only when my radio and the node
+# both have a position. Since connecting, top 5.
+# Activity: packets heard in the last 10 minutes, by type; only types with at least one packet.
+
+SCENARIO Repeaters I hear directly, with packets and SNR
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio hears public message from=Marco "a" via=Colle,Rocca snr=-4.0
+WHEN radio hears public message from=Luca "b" via=Rocca snr=-6.0
+WHEN radio hears public message from=Sara "c" via=Colle snr=2.0
+THEN direct repeaters
+  Rocca  2 packets  SNR -5.0
+  Colle  1 packet  SNR 2.0
+
+SCENARIO A repeater not in my contacts is shown by its ID
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio hears public message from=Marco "a" via=Faro snr=-8.0
+THEN direct repeaters
+  unknown repeater (ID b5)  1 packet  SNR -8.0
+
+SCENARIO Repeaters not heard for an hour drop off the list
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio hears public message from=Marco "a" via=Rocca snr=-4.0
+WHEN time passes 61 min
+THEN direct repeaters
+
+SCENARIO The farthest nodes heard, by hops and distance
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 lat=10.0 lon=20.0
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio advert Colle type=repeater path=3 lat=10.5 lon=20.0
+WHEN radio advert Rocca type=repeater path=1
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca
+THEN farthest
+  Colle  3 hops  56 km  advert
+  Marco  2 hops  message
+  Rocca  1 hop  advert
+
+SCENARIO Without my own position, no distances
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio advert Colle type=repeater path=3 lat=10.5 lon=20.0
+WHEN radio advert Rocca type=repeater path=1
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca
+THEN farthest
+  Colle  3 hops  advert
+  Marco  2 hops  message
+  Rocca  1 hop  advert
+
+SCENARIO Network activity in the last 10 minutes
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio advert Rocca type=repeater path=1
+WHEN radio hears public message from=Marco "ciao" via=Rocca
+WHEN radio hears packet snr=1.0
+THEN activity
+  adverts  1
+  channel messages  1
+  direct messages  1
+WHEN time passes 11 min
+THEN activity

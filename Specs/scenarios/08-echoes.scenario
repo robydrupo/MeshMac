@@ -1,0 +1,91 @@
+# Echoes: when a repeater passes on my public message, my radio hears the copy. The copy is matched to what
+# I sent by its encrypted bytes (the app computes them from my text, my radio's name, the time and the Public
+# key; it never decrypts other people's messages). A copy proves the message went on air and was heard.
+# "repeated by" names the first entry on the copy's path: each repeater appends its ID when passing a packet
+# on (firmware Mesh.cpp:348-349), so the first one heard me directly. IDs are 1 byte and can collide.
+# Only repeaters and room servers pass messages on. Nothing is transmitted to find this out; nothing is stored.
+# A repeater waits up to ~2.5x the packet's airtime before passing it on (simple_repeater/MyMesh.cpp:547-549):
+# a couple of seconds, so after 1 minute without a copy the message shows "no repeat heard here": my radio
+# heard no copy, though repeaters may still have passed it on (my radio may be out of their range).
+
+SCENARIO A public message repeated by a repeater shows who heard it
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello mesh"
+WHEN radio hears my message "hello mesh" via=Rocca
+THEN chat public channel
+  > hello mesh  [sent, repeated by Rocca]
+
+SCENARIO Copies passed on further still name the repeater that heard me
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello mesh"
+WHEN radio hears my message "hello mesh" via=Rocca
+WHEN radio hears my message "hello mesh" via=Rocca,Colle
+THEN chat public channel
+  > hello mesh  [sent, repeated by Rocca]
+
+SCENARIO Every repeater that heard me is listed
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=0
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello mesh"
+WHEN radio hears my message "hello mesh" via=Rocca
+WHEN radio hears my message "hello mesh" via=Colle
+THEN chat public channel
+  > hello mesh  [sent, repeated by Colle, Rocca]
+
+SCENARIO A repeater not in my contacts still counts
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello mesh"
+WHEN radio hears my message "hello mesh" via=Faro
+THEN chat public channel
+  > hello mesh  [sent, repeated by an unknown repeater]
+
+SCENARIO Two repeaters with the same short ID are both named
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0 key=5a
+  contact Ripa type=repeater path=0 key=5a
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello mesh"
+WHEN radio hears my message "hello mesh" via=Rocca
+THEN chat public channel
+  > hello mesh  [sent, repeated by Ripa or Rocca?]
+
+SCENARIO Someone else's message with the same text is not taken for mine
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello mesh"
+WHEN radio hears public message from=Marco "hello mesh" via=Rocca
+THEN chat public channel
+  > hello mesh  [sent]
+  < Marco: hello mesh
+
+SCENARIO A message nobody repeated says so after a minute
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello mesh"
+WHEN time passes 1 min
+THEN chat public channel
+  > hello mesh  [sent, no repeat heard here]

@@ -1,0 +1,37 @@
+SCENARIO The radio's contacts appear after connecting
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Giulia type=companion path=2
+GIVEN app disconnected
+WHEN radio visible MeshCore-Base
+WHEN user connects MeshCore-Base
+THEN contacts
+  Giulia  companion  path 2
+  Rocca  repeater  path 0
+
+SCENARIO An advert from a new node adds the contact
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio advert Colle type=repeater path=1 snr=4.0
+THEN contacts
+  Colle  repeater  path unknown
+
+SCENARIO An advert from a known contact does not change its route
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=3
+GIVEN app connected
+WHEN radio advert Giulia type=companion path=1
+THEN contacts
+  Giulia  companion  path 3
+
+SCENARIO A route learned by the radio updates the contact's path
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=3
+GIVEN app connected
+WHEN radio path learned Giulia path=1
+THEN contacts
+  Giulia  companion  path 1

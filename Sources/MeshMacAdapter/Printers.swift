@@ -1,0 +1,261 @@
+import Foundation
+import MeshCoreKit
+import MeshStore
+
+/// Text projections of the Store, as listed in `Specs/README.md`.
+@MainActor
+public enum Printers {
+    public static func status(_ store: MeshStore) -> [String] {
+        [store.connection.text]
+    }
+
+    /// One Bluetooth name per radio found while scanning, sorted.
+    public static func devices(_ store: MeshStore) -> [String] {
+        store.devices.sorted()
+    }
+
+    /// `name  <name>` / `key  <short hex>` (first 3 bytes of the public key).
+    public static func device(_ store: MeshStore) -> [String] {
+        guard let device = store.device else { return [] }
+        let shortKey = device.publicKey.prefix(3).map { String(format: "%02x", $0) }.joined()
+        return ["name  \(device.name)", "key  \(shortKey)"]
+    }
+
+    /// `<name>  <type>  path <n | unknown>` (route hops), sorted by name.
+    public static func contacts(_ store: MeshStore) -> [String] {
+        store.contacts
+            .sorted { $0.name < $1.name }
+            .map { "\($0.name)  \($0.type.rawValue)  path \($0.routeHops.map(String.init) ?? "unknown")" }
+    }
+
+    /// `<name>  <type>  SNR <x>`: last advert heard with 0 hops, sorted by that advert's SNR descending.
+    public static func neighbours(_ store: MeshStore) -> [String] {
+        store.neighbours
+            .sorted { ($0.lastAdvertSNR ?? -.infinity) > ($1.lastAdvertSNR ?? -.infinity) }
+            .map { "\($0.name)  \($0.type.rawValue)  SNR \($0.lastAdvertSNR.map { String(format: "%.1f", $0) } ?? "?")" }
+    }
+
+    /// `<slot>  <name>` in slot order.
+    public static func channels(_ store: MeshStore) -> [String] {
+        store.channels.map { "\($0.index)  \($0.name)" }
+    }
+
+    public static func directRepeaters(_ store: MeshStore) -> [String] {
+        store.directRepeaters(at: store.now()).map {
+            "\($0.label)  \($0.packets) packet\($0.packets == 1 ? "" : "s")  SNR \(String(format: "%.1f", $0.averageSNR))"
+        }
+    }
+
+    public static func farthest(_ store: MeshStore) -> [String] {
+        store.farthest().map { node in
+            ["\(node.name)", "\(node.hops) hop\(node.hops == 1 ? "" : "s")", node.kilometres.map { "\($0) km" }, node.kind.rawValue]
+                .compactMap { $0 }.joined(separator: "  ")
+        }
+    }
+
+    public static func discovery(_ store: MeshStore) -> [String] {
+        switch store.discoveryStatus(at: store.now()) {
+        case nil: []
+        case .waiting: ["waiting for answers"]
+        case .noAnswers: ["no repeaters answered"]
+        case .answers(let found):
+            found.map {
+                "\($0.label)  they hear me \(String(format: "%.1f", $0.theyHearMe))  I hear them \(String(format: "%.1f", $0.iHearThem))"
+            }
+        }
+    }
+
+    public static func node(_ store: MeshStore, _ name: String) -> [String] {
+        guard let contact = store.contacts.first(where: { $0.name == name }) else { return ["(no contact named \(name))"] }
+        return store.nodeDetails(contact, at: store.now()).map { "\($0.field)  \($0.value)" }
+    }
+
+    public static func path(_ view: PathView?) -> [String] {
+        guard let view else { return ["(no path)"] }
+        func position(_ p: (lat: Double, lon: Double)?) -> String? { p.map { String(format: "%.6f, %.6f", $0.lat, $0.lon) } }
+        var lines: [String] = []
+        if let sender = view.sender { lines.append((["from \(sender)", position(view.senderPosition)].compactMap { $0 }).joined(separator: "  ")) }
+        for (index, hop) in view.hops.enumerated() {
+            let where_ = hop.placed.flatMap { c in c.latitude.flatMap { lat in c.longitude.map { (lat: lat, lon: $0) } } }
+            var parts = ["\(index + 1)", hop.label]
+            if hop.candidates.count > 1, let placed = hop.placed { parts.append("map: \(placed.name)?") }
+            if let text = position(where_) { parts.append(text) }
+            lines.append(parts.joined(separator: "  "))
+        }
+        lines.append((["me", position(view.myPosition)].compactMap { $0 }).joined(separator: "  "))
+        return lines
+    }
+
+    public static func pathOfLastMessage(_ store: MeshStore, _ id: ChatID) -> [String] {
+        let last = store.chats[id]?.last { if case .incoming = $0.direction { true } else { false } }
+        return path(last.flatMap(store.pathView(of:)))
+    }
+
+    public static func pathOfPacket(_ store: MeshStore, _ n: Int) -> [String] {
+        let packets = store.packets()
+        guard n >= 1, n <= packets.count else { return ["(no packet \(n))"] }
+        return path(store.pathView(ofPacket: packets[n - 1].id))
+    }
+
+    public static func packets(_ store: MeshStore) -> [String] {
+        store.packets().map(\.text)
+    }
+
+    public static func radioSettings(_ store: MeshStore) -> [String] {
+        store.radioSettingsLines().map { [$0.setting, $0.value, $0.advice].filter { !$0.isEmpty }.joined(separator: "  ") }
+    }
+
+    public static func radioSetting(_ store: MeshStore, _ name: String) -> [String] {
+        radioSettings(store).filter { $0.hasPrefix(name + "  ") }
+    }
+
+    public static func regionCheck(_ store: MeshStore, _ name: String) -> [String] {
+        let r = store.regionCheck(name)
+        return ["\(RegionScope.normalize(name))  \(r.matched) of \(r.total) region-scoped packets heard match"]
+    }
+
+    public static func advertStatus(_ store: MeshStore) -> [String] {
+        guard let s = store.advertStatus(at: store.now()) else { return [] }
+        return ["\(s.mode == .flood ? "flood" : "zero-hop") advert sent  \(s.result)"]
+    }
+
+    public static func settingsMessage(_ store: MeshStore) -> [String] {
+        store.settingsMessage.map { [$0] } ?? []
+    }
+
+    public static func draft(_ store: MeshStore) -> [String] {
+        let text = store.openChat.flatMap { store.drafts[$0] }?.trimmingCharacters(in: .whitespaces) ?? ""
+        return text.isEmpty ? [] : [text]
+    }
+
+    public static func mentionsOfMe(_ store: MeshStore, _ id: ChatID) -> [String] {
+        (store.chats[id] ?? []).filter(store.mentionsMe).compactMap { m in
+            if case .incoming(let sender) = m.direction { "\(sender): \(m.text)" } else { nil }
+        }
+    }
+
+    public static func ping(_ store: MeshStore) -> [String] {
+        switch store.pingStatus(at: store.now()) {
+        case nil: []
+        case .cannotPing(let name): ["\(name) can't be pinged: only repeaters and room servers pass a ping on"]
+        case .waiting(let name): ["waiting for \(name)"]
+        case .noAnswer(let name): ["no answer from \(name)"]
+        case .answered(let name, let roundTrip, let hops):
+            ["\(name) answered  round trip \(String(format: "%.1f", roundTrip)) s"]
+                + hops.map { "\($0.from) → \($0.to)  SNR \(String(format: "%.1f", $0.snr))" }
+        }
+    }
+
+    static func noiseLine(_ store: MeshStore, _ dBm: Int) -> String {
+        let reading = NoiseReading(reported: dBm, model: store.device?.model)
+        if let antenna = reading.atAntenna {
+            return "noise floor  \(dBm) dBm reported  \(antenna) dBm at the antenna  \(reading.rating.rawValue)"
+        }
+        return "noise floor  \(dBm) dBm  \(reading.rating.rawValue)"
+    }
+
+    public static func spotFinder(_ store: MeshStore) -> [String] {
+        let r = store.spotFinderReport(at: store.now())
+        let noise = r.noiseFloor.map { noiseLine(store, $0) } ?? "noise floor  measuring…"
+        let best = r.best.map {
+            "best repeater  \($0.label)  SNR \(String(format: "%.1f", $0.snr))  margin \(String(format: "%.1f", r.margin ?? 0)) dB"
+        } ?? "best repeater  none heard"
+        var packets = "packets  \(r.received) received  \(r.errors) with errors"
+        if r.received + r.errors > 0 { packets += String(format: " (%.1f%%)", Double(r.errors) / Double(r.received + r.errors) * 100) }
+        return [noise, best, "repeaters heard  \(r.repeatersHeard) in the last 5 min", packets]
+    }
+
+    public static func airtime(_ store: MeshStore) -> [String] {
+        guard let r = store.airtimeReport() else { return ["measuring…"] }
+        var mine = "my airtime  \(r.myAirSeconds) s in the last \(r.minutes) min  \(String(format: "%.1f", r.myPercent))%"
+        if let limit = r.limitPercent { mine += "  (limit \(Int(limit))%)" }
+        var lines = [mine, "channel busy  \(String(format: "%.1f", r.channelBusyPercent))%", noiseLine(store, r.noiseFloor)]
+        if let limit = r.limitPercent, r.myPercent > limit {
+            lines.append("warning  over the \(Int(limit))% duty-cycle limit for 869.4-869.65 MHz")
+        }
+        return lines
+    }
+
+    public static func activity(_ store: MeshStore) -> [String] {
+        store.activity(at: store.now()).map { "\($0.label)  \($0.count)" }
+    }
+
+    /// `<chat>  <count>` for chats with unread messages: channels in slot order, then contacts by name.
+    public static func unread(_ store: MeshStore) -> [String] {
+        store.unread.sorted { a, b in
+            switch (a.key, b.key) {
+            case (.channel(let x), .channel(let y)): x < y
+            case (.channel, .contact): true
+            case (.contact, .channel): false
+            case (.contact(let x), .contact(let y)): x < y
+            }
+        }.map { chat, count in
+            switch chat {
+            case .channel(0): "public channel  \(count)"
+            case .channel(let index): "channel \(store.channels.first { $0.index == index }?.name ?? String(index))  \(count)"
+            case .contact(let name): "\(name)  \(count)"
+            }
+        }
+    }
+
+    /// `<sender>: <text>  <details>` for each incoming message.
+    public static func messageDetails(_ store: MeshStore, _ id: ChatID) -> [String] {
+        (store.chats[id] ?? []).compactMap { message in
+            guard case .incoming(let sender) = message.direction else { return nil }
+            return "\(sender): \(message.text)  \(store.detailsText(of: message) ?? "")"
+        }
+    }
+
+    /// `heard  <n> packets in the last 10 min`, `last  <age>  SNR <x>` or `last  never`, then `warning  …` lines.
+    public static func reception(_ store: MeshStore) -> [String] {
+        let reception = store.reception(at: store.now())
+        let last = reception.lastPacket.map { "last  \(Age.text(seconds: $0.secondsAgo))  SNR \(String(format: "%.1f", $0.snr))" }
+            ?? "last  never"
+        return ["heard  \(reception.recentPackets) packets in the last \(Int(Reception.window / 60)) min", last]
+            + reception.warnings.map { "warning  \($0)" }
+    }
+
+    /// `<name>  <age>`: when the radio last heard each contact, sorted by name.
+    public static func lastHeard(_ store: MeshStore) -> [String] {
+        let date = store.now()
+        return store.contacts.sorted { $0.name < $1.name }.map { contact in
+            "\(contact.name)  \(store.lastHeardAge(of: contact, at: date).map(Age.text) ?? "never")"
+        }
+    }
+
+    /// `<direction>  <hex>  <meaning>` for frames logged from id `since` on.
+    public static func frameLog(_ store: MeshStore, since: Int) -> [String] {
+        store.frameLog.filter { $0.id >= since }.map { "\($0.direction.rawValue)  \($0.hex)  \($0.meaning)" }
+    }
+
+    /// `> <text>  [status]` for mine, `< <sender>: <text>` for others.
+    public static func chat(_ store: MeshStore, _ id: ChatID) -> [String] {
+        let date = store.now()
+        return (store.chats[id] ?? []).map { chatLine(store, $0, at: date) }
+    }
+
+    /// `<time>  <chat line>`, times in UTC (scenarios must not depend on the machine's time zone).
+    public static func messageTimes(_ store: MeshStore, _ id: ChatID) -> [String] {
+        let date = store.now()
+        return (store.chats[id] ?? []).map { message in
+            let time = message.sentAt.map {
+                MessageTime.text($0, now: date, timeZone: TimeZone(identifier: "UTC")!, locale: Locale(identifier: "en_US_POSIX"))
+            } ?? "?"
+            return "\(time)  \(chatLine(store, message, at: date))"
+        }
+    }
+
+    private static func chatLine(_ store: MeshStore, _ message: ChatMessage, at date: Date) -> String {
+            switch message.direction {
+            case .outgoing(.sent):
+                switch store.repeatStatus(of: message, at: date) {
+                case nil, .waiting: "> \(message.text)  [sent]"
+                case .noneHeard: "> \(message.text)  [sent, no repeat heard here]"
+                case .repeatedBy(let labels): "> \(message.text)  [sent, repeated by \(labels.joined(separator: ", "))]"
+                }
+            case .outgoing(.delivered): "> \(message.text)  [delivered]"
+            case .outgoing(.notSent(let reason)): "> \(message.text)  [not sent: \(reason)]"
+            case .incoming(let sender): "< \(sender): \(message.text)"
+            }
+    }
+}

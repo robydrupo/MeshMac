@@ -1,0 +1,405 @@
+/// One `SCENARIO` block of a `.scenario` file. Vocabulary: `Specs/README.md`.
+public struct Scenario: Sendable, Equatable {
+    public var title: String
+    /// Path of the `.scenario` file it comes from.
+    public var file: String
+    /// Line of the `SCENARIO` keyword (1-based).
+    public var line: Int
+    public var tags: [String]
+    public var radio: RadioSetup?
+    public var app: AppGiven?
+    public var steps: [Step]
+
+    public init(
+        title: String, file: String, line: Int, tags: [String] = [],
+        radio: RadioSetup? = nil, app: AppGiven? = nil, steps: [Step] = []
+    ) {
+        self.title = title
+        self.file = file
+        self.line = line
+        self.tags = tags
+        self.radio = radio
+        self.app = app
+        self.steps = steps
+    }
+}
+
+/// Node kind in the spec vocabulary. Deliberately independent of the app's own types:
+/// scenarios describe behaviour, the adapter maps them onto whatever implementation exists.
+public enum NodeType: String, Sendable, Equatable, CaseIterable {
+    case companion
+    case repeater
+    case room
+}
+
+/// `GIVEN radio` block.
+public struct RadioSetup: Sendable, Equatable {
+    public var device: DeviceSetup?
+    public var contacts: [ContactSetup]
+    /// `queued channel message from=<name> "<text>"`: waiting in the radio's queue (public channel).
+    public var queuedChannelMessages: [QueuedMessage]
+    /// `channel <slot> <name>`: channel slots in use besides slot 0 (Public).
+    public var channels: [ChannelSetup]
+    /// `airtime tx=<s> rx=<s>`: the radio's airtime counters since boot.
+    public var airtime: Airtime?
+    /// `packets received=<n> errors=<n>`: the radio's packet counters since boot.
+    public var packets: PacketCounters?
+    /// `settings [airtime=<factor>] [share-location=yes|no] [max-contacts=<n>]`
+    public var settings: SettingsSetup?
+
+    public init(
+        device: DeviceSetup? = nil, contacts: [ContactSetup] = [], queuedChannelMessages: [QueuedMessage] = [],
+        channels: [ChannelSetup] = []
+    ) {
+        self.device = device
+        self.contacts = contacts
+        self.queuedChannelMessages = queuedChannelMessages
+        self.channels = channels
+    }
+}
+
+public struct Airtime: Sendable, Equatable {
+    public var tx: Int
+    public var rx: Int
+    /// Noise floor, dBm; nil = default.
+    public var noise: Int?
+    public init(tx: Int, rx: Int, noise: Int? = nil) {
+        self.tx = tx
+        self.rx = rx
+        self.noise = noise
+    }
+}
+
+public struct SettingsSetup: Sendable, Equatable {
+    public var airtimeFactor: Double?
+    public var shareLocation: Bool?
+    public var maxContacts: Int?
+    /// Default region (flood scope) name; nil = none.
+    public var region: String?
+    public init(airtimeFactor: Double? = nil, shareLocation: Bool? = nil, maxContacts: Int? = nil, region: String? = nil) {
+        self.region = region
+        self.airtimeFactor = airtimeFactor
+        self.shareLocation = shareLocation
+        self.maxContacts = maxContacts
+    }
+}
+
+public enum SettingChange: Sendable, Equatable {
+    case airtimeLimit(percent: Int)
+    case locationSharing(Bool)
+    case transmitPower(dBm: Int)
+    case autoAddAll
+    /// Types among companions, repeaters, rooms, sensors.
+    case autoAdd(types: [String], upToHops: Int)
+    case pathHashSize(bytes: Int)
+    /// nil = none (clear).
+    case defaultRegion(String?)
+}
+
+public struct PacketCounters: Sendable, Equatable {
+    public var received: Int
+    public var errors: Int
+    public init(received: Int, errors: Int) {
+        self.received = received
+        self.errors = errors
+    }
+}
+
+public struct ChannelSetup: Sendable, Equatable {
+    public var slot: Int
+    public var name: String
+
+    public init(slot: Int, name: String) {
+        self.slot = slot
+        self.name = name
+    }
+}
+
+public struct QueuedMessage: Sendable, Equatable {
+    public var from: String
+    public var text: String
+
+    public init(from: String, text: String) {
+        self.from = from
+        self.text = text
+    }
+}
+
+/// `device name=<name> key=<short hex> [freq=<MHz>]`
+public struct DeviceSetup: Sendable, Equatable {
+    public var name: String
+    public var key: String
+    /// Radio frequency in MHz; nil = the default (869.618).
+    public var frequencyMHz: Double?
+    /// My radio's position; nil = not set.
+    public var latitude: Double?
+    public var longitude: Double?
+    /// Model as reported in DEVICE_INFO; nil = the twin's own.
+    public var model: String?
+
+    public init(
+        name: String, key: String, frequencyMHz: Double? = nil, latitude: Double? = nil, longitude: Double? = nil,
+        model: String? = nil
+    ) {
+        self.model = model
+        self.name = name
+        self.key = key
+        self.frequencyMHz = frequencyMHz
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+}
+
+/// `contact <name> type=<…> path=<n> [lat=<…> lon=<…>] [heard=<n>m|h|d]`
+public struct ContactSetup: Sendable, Equatable {
+    public var name: String
+    public var type: NodeType
+    public var path: Int
+    public var latitude: Double?
+    public var longitude: Double?
+    /// How long ago the radio last heard it, in seconds; nil = just now.
+    public var heardSecondsAgo: Int?
+    /// Start of its public key, in hex (e.g. to give two repeaters the same short ID); nil = any.
+    public var key: String?
+    /// Repeaters on its route, from my side outward; empty = unspecified.
+    public var via: [String] = []
+
+    public init(
+        name: String, type: NodeType, path: Int, latitude: Double? = nil, longitude: Double? = nil,
+        heardSecondsAgo: Int? = nil, key: String? = nil
+    ) {
+        self.key = key
+        self.name = name
+        self.type = type
+        self.path = path
+        self.latitude = latitude
+        self.longitude = longitude
+        self.heardSecondsAgo = heardSecondsAgo
+    }
+}
+
+/// `GIVEN app connected` / `GIVEN app disconnected`
+public enum AppGiven: Sendable, Equatable {
+    case connected
+    case disconnected
+}
+
+public struct Step: Sendable, Equatable {
+    public enum Kind: Sendable, Equatable {
+        case user(UserAction)
+        case radio(RadioEvent)
+        /// `WHEN time passes <n> min`
+        /// `WHEN time passes <n> min|s`, in seconds.
+        case timePasses(seconds: Int)
+        case then(Projection, expected: [String])
+    }
+
+    /// Line of the `WHEN`/`THEN` keyword (1-based).
+    public var line: Int
+    public var kind: Kind
+
+    public init(line: Int, kind: Kind) {
+        self.line = line
+        self.kind = kind
+    }
+
+    public var isWhen: Bool {
+        if case .then = kind { return false }
+        return true
+    }
+}
+
+public enum ChatTarget: Sendable, Hashable {
+    case contact(String)
+    case publicChannel
+    /// A channel by name (`channel <name>`).
+    case channel(String)
+}
+
+public enum AdvertKind: String, Sendable, Equatable {
+    case zeroHop = "zero-hop"
+    case flood
+}
+
+/// `WHEN user …`
+public enum UserAction: Sendable, Equatable {
+    case scans
+    case connects(String)
+    case disconnects
+    case opensChat(ChatTarget)
+    case sends(String)
+    case sendsAdvert(AdvertKind)
+    case opensNeighbours
+    /// `discovers nearby repeaters`: one zero-hop discovery request (confirmed by the user).
+    case discoversRepeaters
+    case opensSpotFinder
+    case closesSpotFinder
+    /// `pings <name>`: a trace along its route and back (confirmed by the user).
+    case pings(String)
+    case opensRadioSettings
+    /// `applies <change>`: a confirmed change of a radio setting.
+    case applies(SettingChange)
+    /// `applies together <change>; <change>; …`
+    case appliesTogether([SettingChange])
+    case repliesTo(String)
+    case types(String)
+    case picks(String)
+    case sendsDraft
+    /// `restarts the app`: reload the stored history and reconnect to the last radio.
+    case restartsApp
+    /// `keeps history of <chat>` (a channel)
+    case keepsHistory(ChatTarget)
+    /// `deletes history of <chat>`
+    case deletesHistory(ChatTarget)
+}
+
+/// `advert <name> type=… path=<n> [snr=…] [lat=… lon=…]`
+public struct AdvertSetup: Sendable, Equatable {
+    public var name: String
+    public var type: NodeType
+    public var path: Int
+    public var snr: Double?
+    public var latitude: Double?
+    public var longitude: Double?
+    /// Repeaters on the path, in order; empty = unspecified.
+    public var via: [String]
+
+    public init(
+        name: String, type: NodeType, path: Int,
+        snr: Double? = nil, latitude: Double? = nil, longitude: Double? = nil, via: [String] = []
+    ) {
+        self.via = via
+        self.name = name
+        self.type = type
+        self.path = path
+        self.snr = snr
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+}
+
+/// `WHEN radio …`
+public enum RadioEvent: Sendable, Equatable {
+    case visible(String)
+    case disconnects
+    case advert(AdvertSetup)
+    /// `message from=<contact> "<text>" [hops=<n> | route=direct] [snr=<x>]`; `hops` nil and `directRoute`
+    /// false = unspecified.
+    case message(from: String, text: String, hops: Int? = nil, directRoute: Bool = false, snr: Double? = nil)
+    /// `channel message from=<name> "<text>" [channel=<name>]`; nil channel = Public.
+    case channelMessage(from: String, text: String, channel: String? = nil)
+    case deliveryAck(String)
+    /// `path learned <name> path=<n>`: the radio found a route to that contact.
+    case pathLearned(name: String, path: Int)
+    /// `hears packet snr=<x>`: a packet between other nodes, not addressed to us.
+    /// `toMe`: addressed to my radio.
+    case hearsPacket(snr: Double, toMe: Bool = false)
+    /// `discovery answer from=<repeater> heard-me=<snr> snr=<snr>`; `mine` false = `overhears …` (someone
+    /// else's request).
+    case discoveryAnswer(from: String, heardMe: Double, snr: Double, mine: Bool)
+    /// `airtime tx=<s> rx=<s>`: the radio's counters move to these values.
+    case airtime(Airtime)
+    /// `packets received=<n> errors=<n>`: the radio's packet counters move to these values.
+    case packets(PacketCounters)
+    /// `ping answer snr=<x>,<y>,…`: my ping came back, SNR at each hop then mine.
+    case pingAnswer([Double])
+    /// `hears my message "<text>" via=<a>[,<b>…]`: a copy of my public message, passed on by those repeaters.
+    case hearsMyMessage(text: String, via: [String])
+    /// `hears my advert via=<a>[,<b>…]`: a copy of my last flood advert, passed on by those repeaters.
+    case hearsMyAdvert(via: [String])
+    /// `hears public message from=<name> "<text>" via=…`: someone else's public message.
+    /// `via` empty = heard straight from the sender; nil channel = Public.
+    case hearsPublicMessage(
+        from: String, text: String, via: [String], snr: Double? = nil, channel: String? = nil, scoped: Bool = false,
+        region: String? = nil)
+}
+
+/// `THEN <projection>`
+public enum Projection: Sendable, Hashable {
+    case status
+    case devices
+    case device
+    case contacts
+    case neighbours
+    case chat(ChatTarget)
+    case messageDetails(ChatTarget)
+    case unread
+    case radioReceives
+    case frameLog
+    case reception
+    case lastHeard
+    case channels
+    case directRepeaters
+    case farthest
+    case activity
+    case discovery
+    case airtime
+    case packets
+    case node(String)
+    case messageTimes(ChatTarget)
+    case pathOfLastMessage(ChatTarget)
+    /// 1-based position in the `packets` list.
+    case pathOfPacket(Int)
+    case spotFinder
+    case ping
+    case draft
+    case mentionSuggestions
+    case mentionsOfMe(ChatTarget)
+    case radioSettings
+    case radioSetting(String)
+    case settingsMessage
+    case regionCheck(String)
+    case error
+    case advertStatus
+}
+
+extension Projection: CustomStringConvertible {
+    public var description: String {
+        switch self {
+        case .status: "status"
+        case .devices: "devices"
+        case .device: "device"
+        case .contacts: "contacts"
+        case .neighbours: "neighbours"
+        case .chat(.publicChannel): "chat public channel"
+        case .chat(.channel(let name)): "chat channel \(name)"
+        case .messageDetails(.publicChannel): "message details public channel"
+        case .messageDetails(.channel(let name)): "message details channel \(name)"
+        case .messageDetails(.contact(let name)): "message details \(name)"
+        case .channels: "channels"
+        case .unread: "unread"
+        case .directRepeaters: "direct repeaters"
+        case .farthest: "farthest"
+        case .activity: "activity"
+        case .discovery: "discovery"
+        case .airtime: "airtime"
+        case .packets: "packets"
+        case .node(let name): "node \(name)"
+        case .messageTimes(.publicChannel): "message times public channel"
+        case .messageTimes(.channel(let name)): "message times channel \(name)"
+        case .messageTimes(.contact(let name)): "message times \(name)"
+        case .pathOfLastMessage(.publicChannel): "path of last message public channel"
+        case .pathOfLastMessage(.channel(let name)): "path of last message channel \(name)"
+        case .pathOfLastMessage(.contact(let name)): "path of last message \(name)"
+        case .pathOfPacket(let n): "path of packet \(n)"
+        case .spotFinder: "spot finder"
+        case .ping: "ping"
+        case .draft: "draft"
+        case .radioSettings: "radio settings"
+        case .radioSetting(let name): "radio setting \(name)"
+        case .settingsMessage: "settings message"
+        case .regionCheck(let name): "region check \(name)"
+        case .error: "error"
+        case .advertStatus: "advert status"
+        case .mentionSuggestions: "mention suggestions"
+        case .mentionsOfMe(.publicChannel): "mentions of me public channel"
+        case .mentionsOfMe(.channel(let name)): "mentions of me channel \(name)"
+        case .mentionsOfMe(.contact(let name)): "mentions of me \(name)"
+        case .chat(.contact(let name)): "chat \(name)"
+        case .radioReceives: "radio receives"
+        case .frameLog: "frame log"
+        case .reception: "reception"
+        case .lastHeard: "last heard"
+        }
+    }
+}

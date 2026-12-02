@@ -1,0 +1,72 @@
+SCENARIO Send a direct message and receive the delivery ack
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=1
+GIVEN app connected
+WHEN user opens chat Giulia
+WHEN user sends "hello from the mesh"
+THEN radio receives
+  send_text  to=Giulia  "hello from the mesh"
+THEN chat Giulia
+  > hello from the mesh  [sent]
+WHEN radio delivery ack hello from the mesh
+THEN chat Giulia
+  > hello from the mesh  [delivered]
+
+SCENARIO Receive a direct message
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=1
+GIVEN app connected
+WHEN radio message from=Giulia "are you there?"
+THEN chat Giulia
+  < Giulia: are you there?
+
+SCENARIO Public channel: send and receive
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "good evening everyone"
+THEN radio receives
+  send_channel  channel=public  "good evening everyone"
+WHEN radio channel message from=Marco "hi!"
+THEN chat public channel
+  > good evening everyone  [sent]
+  < Marco: hi!
+
+# Rule: while there is no connection, a message the user sends stays in the chat,
+# marked as not sent, and nothing reaches the radio.
+
+SCENARIO A direct message typed after the radio drops is not sent
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=1
+GIVEN app connected
+WHEN user opens chat Giulia
+WHEN radio disconnects
+WHEN user sends "test"
+THEN radio receives
+THEN chat Giulia
+  > test  [not sent: radio not connected]
+
+SCENARIO A public channel message typed after disconnecting is not sent
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user disconnects
+WHEN user opens chat public channel
+WHEN user sends "anyone there?"
+THEN radio receives
+THEN chat public channel
+  > anyone there?  [not sent: radio not connected]
+
+SCENARIO Messages that arrived while disconnected appear after connecting
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  queued channel message from=Marco "anyone around?"
+GIVEN app disconnected
+WHEN radio visible MeshCore-Base
+WHEN user connects MeshCore-Base
+THEN chat public channel
+  < Marco: anyone around?

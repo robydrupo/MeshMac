@@ -1,0 +1,72 @@
+# Ping: a trace sent along a route and back (CMD_SEND_TRACE_PATH, companion MyMesh.cpp:1813-1838). Each repeater
+# whose ID comes next passes it on and appends the SNR at which it heard it (Mesh.cpp:41-64); at the end my radio
+# gets every SNR plus its own (TRACE_DATA push, MyMesh.cpp:855-879). No login needed. Only repeaters (and room
+# servers with repeat on) pass it on, so companions cannot be pinged. Route: a direct neighbour as [it]; further
+# away, the known route out, the target, and the route back. The radio gives a timeout in its SENT reply.
+# This transmits (2 packets for a direct neighbour, one more per hop): the app asks for confirmation every time.
+# Lines: "<name> answered  round trip <s> s" then "<from> → <to>  SNR <x>" per hop; or "waiting for <name>",
+# "no answer from <name>", "<name> can't be pinged: …".
+
+SCENARIO Pinging a direct neighbour sends one trace through it
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user pings Rocca
+THEN radio receives
+  send_trace  via Rocca
+THEN ping
+  waiting for Rocca
+
+SCENARIO The answer shows each direction and the round trip
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user pings Rocca
+WHEN time passes 2 s
+WHEN radio ping answer snr=-6.5,-8.0
+THEN ping
+  Rocca answered  round trip 2.0 s
+  me → Rocca  SNR -6.5
+  Rocca → me  SNR -8.0
+
+SCENARIO A repeater further away is pinged along its route and back
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Colle type=repeater path=0
+  contact Rocca type=repeater path=1
+  contact Monte type=repeater path=2 via=Colle,Rocca
+GIVEN app connected
+WHEN user pings Monte
+THEN radio receives
+  send_trace  via Colle, Rocca, Monte, Rocca, Colle
+WHEN radio ping answer snr=-3.0,4.5,-1.0,-2.5,5.0,-8.0
+THEN ping
+  Monte answered  round trip 0.0 s
+  me → Colle  SNR -3.0
+  Colle → Rocca  SNR 4.5
+  Rocca → Monte  SNR -1.0
+  Monte → Rocca  SNR -2.5
+  Rocca → Colle  SNR 5.0
+  Colle → me  SNR -8.0
+
+SCENARIO No answer by the radio's timeout
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user pings Rocca
+WHEN time passes 1 min
+THEN ping
+  no answer from Rocca
+
+SCENARIO Companions can't be pinged
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=0
+GIVEN app connected
+WHEN user pings Giulia
+THEN radio receives
+THEN ping
+  Giulia can't be pinged: only repeaters and room servers pass a ping on

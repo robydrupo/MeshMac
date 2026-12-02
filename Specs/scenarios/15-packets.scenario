@@ -1,0 +1,79 @@
+# Packets: every packet my radio hears since connecting, decoded (in place of raw hex). Memory only.
+# Header: route type and transport codes (Packet.h:8-17): "scoped" = region-scoped (transport codes);
+# "zero-hop" = direct route with an empty path. "via" = the IDs on a flood packet's path, in order, as names
+# (?<hex> unknown, A/B? ambiguous); direct-routed packets show "n hops left" instead (their path is where they
+# are going, Mesh.cpp:335-340). Payloads (Packet.h:19-32): adverts carry the sender's key; channel messages their
+# channel's ID (first byte of SHA-256 of the key); direct messages a 1-byte "to" and "from" ID in clear
+# (Mesh.cpp:133-136). A copy = same type and payload, as the radio itself detects duplicates (Mesh.cpp:141).
+
+SCENARIO An advert shows its path and sender
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio advert Sole type=companion path=2 via=Colle,Rocca
+THEN packets
+  advert  flood  via Colle › Rocca  from Sole
+
+SCENARIO A zero-hop advert
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio advert Rocca type=repeater path=0
+THEN packets
+  advert  zero-hop  from Rocca
+
+SCENARIO Channel messages show their channel
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Rocca
+WHEN radio hears public message from=Luca "ehi" via=Rocca channel=#altro
+THEN packets
+  channel message  flood  via Rocca  Public
+  channel message  flood  via Rocca  channel I don't have (ID 98)
+
+SCENARIO A copy of my own message is recognised
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello mesh"
+WHEN radio hears my message "hello mesh" via=Rocca
+THEN packets
+  channel message  flood  via Rocca  Public  copy of my message
+
+SCENARIO Region-scoped packets are marked
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Rocca scoped=yes
+THEN packets
+  channel message  scoped flood  via Rocca  Public
+
+SCENARIO Direct messages: to me or between others
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio hears packet snr=1.0
+WHEN radio hears packet snr=1.0 to=me
+THEN packets
+  direct message  flood  via ?33  between others
+  direct message  flood  via ?33  to me
+
+SCENARIO Repeated copies are counted
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=0
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Rocca
+WHEN radio hears public message from=Marco "ciao" via=Colle
+THEN packets
+  channel message  flood  via Rocca  Public
+  channel message  flood  via Colle  Public  copy 2

@@ -1,0 +1,57 @@
+# Advert echoes: when a repeater rebroadcasts my flood advert, my radio hears the copy and reports it before
+# dropping it as already sent (Dispatcher.cpp:199, Mesh.cpp:651). An advert carries my public key in clear
+# (Mesh.cpp:404), so copies are easy to recognise. The first ID on a copy's path is the repeater that heard me
+# (Mesh.cpp:348-349). A zero-hop advert is never repeated, so it cannot be confirmed this way: Discover shows who
+# hears me. Status: "listening for repeats…" in the first minute, then "no repeat heard here" if nothing came back.
+
+SCENARIO A flood advert repeated by a repeater shows who heard it
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user sends advert flood
+WHEN radio hears my advert via=Rocca
+THEN advert status
+  flood advert sent  repeated by Rocca  1 copy heard, farthest 1 hop
+
+SCENARIO Several copies: the repeater that heard me, and the farthest one
+# The second copy went Rocca then Colle: Rocca heard me, Colle only passed it on, so only Rocca is named.
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=0
+GIVEN app connected
+WHEN user sends advert flood
+WHEN radio hears my advert via=Rocca
+WHEN radio hears my advert via=Rocca,Colle
+THEN advert status
+  flood advert sent  repeated by Rocca  2 copies heard, farthest 2 hops
+
+SCENARIO A flood advert nobody repeated says so after a minute
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user sends advert flood
+THEN advert status
+  flood advert sent  listening for repeats…
+WHEN time passes 1 min
+THEN advert status
+  flood advert sent  no repeat heard here
+
+SCENARIO A zero-hop advert explains why there is no confirmation
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user sends advert zero-hop
+THEN advert status
+  zero-hop advert sent  not repeated by design: use Discover to see who hears you
+
+SCENARIO Copies of my advert are marked in the packet list
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user sends advert flood
+WHEN radio hears my advert via=Rocca
+THEN packets
+  advert  flood  via Rocca  my advert

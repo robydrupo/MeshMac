@@ -1,0 +1,249 @@
+import CoreBluetooth
+import Foundation
+
+/// `Transport` over Bluetooth LE, Nordic UART Service (see CLAUDE.md, "Transport").
+///
+/// All CoreBluetooth state lives on `queue`; public methods hop onto it.
+/// Pairing: the firmware uses a static PIN with bonding, so macOS shows its PIN dialog when
+/// notifications are enabled on TX. `connect` waits for that, so callers should allow time for it.
+public final class BLETransport: NSObject, Transport, @unchecked Sendable {
+    public static var serviceUUID: CBUUID { CBUUID(string: "6E400001-B5A3-F393-E0A9-E50E24DCCA9E") }
+    /// App writes here.
+    public static var rxUUID: CBUUID { CBUUID(string: "6E400002-B5A3-F393-E0A9-E50E24DCCA9E") }
+    /// Radio notifies here.
+    public static var txUUID: CBUUID { CBUUID(string: "6E400003-B5A3-F393-E0A9-E50E24DCCA9E") }
+    /// `MAX_FRAME_SIZE` in firmware `src/helpers/BaseSerialInterface.h` (companion-v1.18.0).
+    public static let maxFrameSize = 176
+
+    public let events: AsyncStream<TransportEvent>
+    private let sink: AsyncStream<TransportEvent>.Continuation
+    private let queue = DispatchQueue(label: "MeshCoreKit.BLETransport")
+    private var central: CBCentralManager!
+
+    // Queue-confined state.
+    private var state: BluetoothState = .unknown
+    private var wantsScan = false
+    private var discovered: [String: CBPeripheral] = [:]
+    private var targetName: String?
+    private var peripheral: CBPeripheral?
+    private var rx: CBCharacteristic?
+    private var pendingConnect: CheckedContinuation<Void, Error>?
+    private var pendingWrite: CheckedContinuation<Void, Error>?
+
+    public override init() {
+        (events, sink) = AsyncStream.makeStream(of: TransportEvent.self)
+        super.init()
+        central = CBCentralManager(delegate: self, queue: queue)
+    }
+
+    deinit { sink.finish() }
+
+    // MARK: Transport
+
+    public func startScan() {
+        queue.async {
+            self.wantsScan = true
+            self.scanIfPossible()
+        }
+    }
+
+    public func stopScan() {
+        queue.async {
+            self.wantsScan = false
+            if self.central.isScanning { self.central.stopScan() }
+        }
+    }
+
+    public func connect(name: String) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            queue.async {
+                guard self.pendingConnect == nil, self.peripheral == nil else {
+                    continuation.resume(throwing: TransportError.busy)
+                    return
+                }
+                self.pendingConnect = continuation
+                self.targetName = name
+                if let known = self.discovered[name] {
+                    self.startConnecting(known)
+                } else {
+                    self.wantsScan = true
+                    self.scanIfPossible()
+                }
+            }
+        }
+    }
+
+    public func disconnect() {
+        queue.async {
+            self.targetName = nil
+            self.failPending(TransportError.cancelled)
+            if let peripheral = self.peripheral {
+                self.central.cancelPeripheralConnection(peripheral)
+            }
+        }
+    }
+
+    public func send(_ frame: Data) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            queue.async {
+                guard let peripheral = self.peripheral, let rx = self.rx else {
+                    continuation.resume(throwing: TransportError.notConnected)
+                    return
+                }
+                let max = min(Self.maxFrameSize, peripheral.maximumWriteValueLength(for: .withResponse))
+                guard frame.count <= max else {
+                    continuation.resume(throwing: TransportError.frameTooLarge(size: frame.count, max: max))
+                    return
+                }
+                guard self.pendingWrite == nil else {
+                    continuation.resume(throwing: TransportError.busy)
+                    return
+                }
+                self.pendingWrite = continuation
+                // With response, as recommended by the spec for reliability.
+                peripheral.writeValue(frame, for: rx, type: .withResponse)
+            }
+        }
+    }
+
+    // MARK: Helpers (on queue)
+
+    private func scanIfPossible() {
+        guard wantsScan, state == .poweredOn, !central.isScanning else { return }
+        central.scanForPeripherals(withServices: [Self.serviceUUID])
+    }
+
+    private func startConnecting(_ peripheral: CBPeripheral) {
+        wantsScan = false
+        if central.isScanning { central.stopScan() }
+        self.peripheral = peripheral
+        peripheral.delegate = self
+        central.connect(peripheral)
+    }
+
+    private func failPending(_ error: Error) {
+        pendingConnect?.resume(throwing: error)
+        pendingConnect = nil
+        pendingWrite?.resume(throwing: error)
+        pendingWrite = nil
+    }
+
+    private func abortConnection(_ error: TransportError) {
+        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        pendingConnect?.resume(throwing: error)
+        pendingConnect = nil
+    }
+
+    private static func name(of peripheral: CBPeripheral, advertisement: [String: Any]) -> String? {
+        (advertisement[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name
+    }
+}
+
+// MARK: - CBCentralManagerDelegate
+
+extension BLETransport: CBCentralManagerDelegate {
+    public func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        let newState: BluetoothState = switch central.state {
+        case .poweredOn: .poweredOn
+        case .poweredOff: .poweredOff
+        case .unauthorized: .unauthorized
+        case .unsupported: .unsupported
+        default: .unknown
+        }
+        state = newState
+        sink.yield(.bluetoothState(newState))
+        if newState == .poweredOn {
+            scanIfPossible()
+        } else if newState != .unknown {
+            failPending(TransportError.bluetoothUnavailable(newState))
+        }
+    }
+
+    public func centralManager(
+        _ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+        advertisementData: [String: Any], rssi RSSI: NSNumber
+    ) {
+        guard let name = Self.name(of: peripheral, advertisement: advertisementData) else { return }
+        if discovered[name] == nil { sink.yield(.deviceDiscovered(name: name)) }
+        discovered[name] = peripheral
+        if name == targetName, self.peripheral == nil, pendingConnect != nil {
+            startConnecting(peripheral)
+        }
+    }
+
+    public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        peripheral.discoverServices([Self.serviceUUID])
+    }
+
+    public func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        self.peripheral = nil
+        pendingConnect?.resume(throwing: TransportError.failed(error?.localizedDescription ?? "connection failed"))
+        pendingConnect = nil
+    }
+
+    public func centralManager(
+        _ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?
+    ) {
+        let reason = error?.localizedDescription
+        self.peripheral = nil
+        rx = nil
+        failPending(TransportError.disconnected(reason))
+        sink.yield(.disconnected(reason: reason))
+    }
+}
+
+// MARK: - CBPeripheralDelegate
+
+extension BLETransport: CBPeripheralDelegate {
+    public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let service = peripheral.services?.first(where: { $0.uuid == Self.serviceUUID }) else {
+            abortConnection(.serviceNotFound)
+            return
+        }
+        peripheral.discoverCharacteristics([Self.rxUUID, Self.txUUID], for: service)
+    }
+
+    public func peripheral(
+        _ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?
+    ) {
+        let characteristics = service.characteristics ?? []
+        guard let rx = characteristics.first(where: { $0.uuid == Self.rxUUID }),
+              let tx = characteristics.first(where: { $0.uuid == Self.txUUID })
+        else {
+            abortConnection(.serviceNotFound)
+            return
+        }
+        self.rx = rx
+        // Enabling notifications is what triggers the macOS pairing (PIN) dialog.
+        peripheral.setNotifyValue(true, for: tx)
+    }
+
+    public func peripheral(
+        _ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?
+    ) {
+        guard characteristic.uuid == Self.txUUID else { return }
+        if let error {
+            abortConnection(.failed("cannot subscribe to the radio (pairing refused or PIN wrong?): \(error.localizedDescription)"))
+            return
+        }
+        guard characteristic.isNotifying, let continuation = pendingConnect else { return }
+        pendingConnect = nil
+        sink.yield(.connected(name: targetName ?? peripheral.name ?? "?"))
+        continuation.resume()
+    }
+
+    public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard characteristic.uuid == Self.txUUID, error == nil, let value = characteristic.value else { return }
+        sink.yield(.frame(value))
+    }
+
+    public func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard let continuation = pendingWrite else { return }
+        pendingWrite = nil
+        if let error {
+            continuation.resume(throwing: TransportError.failed(error.localizedDescription))
+        } else {
+            continuation.resume()
+        }
+    }
+}

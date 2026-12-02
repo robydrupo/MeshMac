@@ -1,0 +1,11 @@
+.build/
+# SwiftPM/Xcode local state, except the shared schemes (Scenarios, Unit Tests)
+.swiftpm/*
+!.swiftpm/xcode/
+.swiftpm/xcode/*
+!.swiftpm/xcode/xcshareddata/
+.venv/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+/build/

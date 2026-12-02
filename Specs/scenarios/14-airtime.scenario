@@ -1,0 +1,104 @@
+# Airtime: how much my radio transmits, and how busy the channel is, from the radio's own counters
+# (GET_STATS radio, companion MyMesh.cpp:1914-1945: transmit and receive airtime since boot, in seconds; transmit
+# time is measured per packet, Dispatcher.cpp:86-89, and includes everything the radio sends). Asked at connection
+# and then every minute: a local query, nothing transmitted. Memory only.
+# Rule: CEPT ERC Recommendation 70-03, Annex 1, band h1.7: 869.4-869.65 MHz, 500 mW e.r.p., duty cycle <= 10%
+# (or LBT+AFA). Duty cycle = sum of one device's 'on' times over a continuous one-hour period. The limit is shown
+# only when the whole channel (frequency +- half the bandwidth) lies in 869.4-869.65 MHz.
+# Window: the last 60 minutes, or since connecting if shorter. The firmware's own budget defaults to 50%
+# (airtime_factor 1.0), so it does not enforce this limit by itself.
+# Noise floor rating: thermal noise is -174 dBm/Hz, -126 dBm over 62.5 kHz; with the receiver's own noise
+# (~6 dB, typical for this chip class) a quiet radio sits near -120 dBm. good <= -113 dBm (within ~7 dB),
+# ok <= -103, poor above (strong interference nearby: every dB above the quiet level is lost range).
+# Heltec V4 boards (model "Heltec V4 …", HeltecV4Board.cpp:58-63) have a low-noise amplifier in front of the
+# radio chip (GC1109 on V4.2, KCT8103L on V4.3) of roughly 17-20 dB that the firmware does not subtract; the
+# reading is shown as reported and, about 18 dB lower, at the antenna, and the rating uses the antenna value.
+
+SCENARIO My airtime and channel load over the last hour
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  airtime tx=100 rx=1000
+GIVEN app connected
+WHEN radio airtime tx=136 rx=1360
+WHEN time passes 60 min
+THEN airtime
+  my airtime  36 s in the last 60 min  1.0%  (limit 10%)
+  channel busy  10.0%
+  noise floor  -118 dBm  good
+
+SCENARIO Less than an hour since connecting
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  airtime tx=100 rx=1000
+GIVEN app connected
+WHEN radio airtime tx=106 rx=1060
+WHEN time passes 10 min
+THEN airtime
+  my airtime  6 s in the last 10 min  1.0%  (limit 10%)
+  channel busy  10.0%
+  noise floor  -118 dBm  good
+
+SCENARIO Over the limit shows a warning
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  airtime tx=100 rx=1000
+GIVEN app connected
+WHEN radio airtime tx=500 rx=1000
+WHEN time passes 60 min
+THEN airtime
+  my airtime  400 s in the last 60 min  11.1%  (limit 10%)
+  channel busy  0.0%
+  noise floor  -118 dBm  good
+  warning  over the 10% duty-cycle limit for 869.4-869.65 MHz
+
+SCENARIO Outside the 869.4-869.65 MHz band no limit is shown
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 freq=868.100
+  airtime tx=100 rx=1000
+GIVEN app connected
+WHEN radio airtime tx=106 rx=1060
+WHEN time passes 10 min
+THEN airtime
+  my airtime  6 s in the last 10 min  1.0%
+  channel busy  10.0%
+  noise floor  -118 dBm  good
+
+SCENARIO Before the first minute
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+THEN airtime
+  measuring…
+
+SCENARIO Some interference rates the noise floor ok
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  airtime tx=100 rx=1000 noise=-108
+GIVEN app connected
+WHEN time passes 1 min
+THEN airtime
+  my airtime  0 s in the last 1 min  0.0%  (limit 10%)
+  channel busy  0.0%
+  noise floor  -108 dBm  ok
+
+SCENARIO Strong interference rates the noise floor poor
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  airtime tx=100 rx=1000 noise=-91
+GIVEN app connected
+WHEN time passes 1 min
+THEN airtime
+  my airtime  0 s in the last 1 min  0.0%  (limit 10%)
+  channel busy  0.0%
+  noise floor  -91 dBm  poor
+
+SCENARIO A Heltec V4's built-in amplifier is taken into account
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 model=Heltec_V4_OLED
+  airtime tx=100 rx=1000 noise=-91
+GIVEN app connected
+WHEN time passes 1 min
+THEN airtime
+  my airtime  0 s in the last 1 min  0.0%  (limit 10%)
+  channel busy  0.0%
+  noise floor  -91 dBm reported  -109 dBm at the antenna  ok

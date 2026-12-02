@@ -1,0 +1,64 @@
+# Spot finder: live readings to find a better place for the radio. While it is open the app asks the radio every
+# 3 seconds (GET_STATS radio and packets: local queries, nothing transmitted); closed, only the usual reading once
+# a minute. The radio re-measures its noise floor every 2 seconds (Dispatcher.cpp:15-16, 68) and reports no less
+# than -120 dBm (RadioLibWrappers.cpp:101-103). Packet errors = packets the radio could not read back intact
+# (RadioLibWrappers.cpp:128-140). Best repeater = strongest repeater heard directly in the last 5 minutes (its
+# latest SNR); margin = SNR above about -10 dB, the weakest an SF8 signal can be decoded (Semtech typical).
+# Packets are counted since the finder was opened; the error share is errors / (received + errors).
+
+SCENARIO The noise floor refreshes every 3 seconds while open
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  airtime tx=0 rx=0 noise=-91
+GIVEN app connected
+WHEN user opens spot finder
+WHEN radio airtime tx=0 rx=0 noise=-115
+WHEN time passes 3 s
+THEN spot finder
+  noise floor  -115 dBm  good
+  best repeater  none heard
+  repeaters heard  0 in the last 5 min
+  packets  0 received  0 with errors
+
+SCENARIO The best repeater and its margin
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=0
+GIVEN app connected
+WHEN user opens spot finder
+WHEN radio hears public message from=Marco "a" via=Rocca snr=-4.0
+WHEN radio hears public message from=Luca "b" via=Colle snr=-8.0
+WHEN time passes 3 s
+THEN spot finder
+  noise floor  -118 dBm  good
+  best repeater  Rocca  SNR -4.0  margin 6.0 dB
+  repeaters heard  2 in the last 5 min
+  packets  2 received  0 with errors (0.0%)
+
+SCENARIO Packets and errors since the finder was opened
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  packets received=100 errors=5
+GIVEN app connected
+WHEN user opens spot finder
+WHEN radio packets received=140 errors=7
+WHEN time passes 3 s
+THEN spot finder
+  noise floor  -118 dBm  good
+  best repeater  none heard
+  repeaters heard  0 in the last 5 min
+  packets  40 received  2 with errors (4.8%)
+
+SCENARIO Closing the finder stops the fast queries
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens spot finder
+WHEN time passes 3 s
+THEN radio receives
+  get_stats  radio
+  get_stats  packets
+WHEN user closes spot finder
+WHEN time passes 3 s
+THEN radio receives

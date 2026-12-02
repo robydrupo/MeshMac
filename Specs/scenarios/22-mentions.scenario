@@ -1,0 +1,61 @@
+# Mentions: "@[name]", the convention MeshCore apps use (e.g. bot replies "@[SomeNode] …"). It is plain text in the
+# message: no protocol change. Replying puts "@[sender] " in the message box; typing "@" suggests names: people who
+# wrote in this chat (most recent first), then contacts; picking one completes "@[name] ". Messages whose text
+# mentions my radio's name are marked. The draft is printed without its trailing space.
+
+SCENARIO Replying puts a mention in the message box
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+WHEN user opens chat public channel
+WHEN user replies to Marco
+THEN draft
+  @[Marco]
+
+SCENARIO The mention is sent as part of the text
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+WHEN user opens chat public channel
+WHEN user replies to Marco
+WHEN user types "ciao"
+WHEN user sends the draft
+THEN radio receives
+  send_channel  channel=public  "@[Marco] ciao"
+THEN draft
+
+SCENARIO Autocomplete suggests recent senders first, then contacts
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Matteo type=companion path=1
+GIVEN app connected
+WHEN radio channel message from=Mario "a"
+WHEN radio channel message from=Marco "b"
+WHEN user opens chat public channel
+WHEN user types "@Ma"
+THEN mention suggestions
+  Marco
+  Mario
+  Matteo
+
+SCENARIO Picking a suggestion completes the mention
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "b"
+WHEN user opens chat public channel
+WHEN user types "@Ma"
+WHEN user picks Marco
+THEN draft
+  @[Marco]
+
+SCENARIO Messages that mention me are marked
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "@[MeshCore-Base] ciao"
+WHEN radio channel message from=Luca "ciao a tutti"
+THEN mentions of me public channel
+  Marco: @[MeshCore-Base] ciao

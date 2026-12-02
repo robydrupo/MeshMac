@@ -1,0 +1,16 @@
+# Errors are shown while they matter: a lost connection is reported, and a successful (re)connection clears any
+# earlier error, including commands that failed when the link dropped.
+
+SCENARIO A lost connection is reported, and the message goes away once reconnected
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio disconnects
+THEN status
+  Reconnecting to MeshCore-Base…
+THEN error
+  connection lost: link lost
+WHEN radio visible MeshCore-Base
+THEN status
+  Connected to MeshCore-Base
+THEN error

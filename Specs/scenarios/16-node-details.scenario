@@ -1,0 +1,82 @@
+# Node details: what is known about a contact. From the radio's contact record (type, key, route with its
+# repeaters, last heard, position) and from what my radio observed since connecting (last advert, packets heard
+# directly from it, my messages it repeated, discovery). Lines with nothing known are left out. Memory only.
+# The route lists the repeaters from my side outward (the first one is my neighbour on the way). ID = the
+# short ID other packets use for it (first key byte); "shared with" names other contacts with the same ID.
+# In the app a small Apple map shows the node and, if set, my position (UI only, not part of these scenarios).
+
+SCENARIO A node's basic details, with position and distance
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 lat=10.0 lon=20.0
+  contact Rocca type=repeater path=0 key=5a lat=10.5 lon=20.0 heard=45m
+GIVEN app connected
+THEN node Rocca
+  type  repeater
+  key  *
+  ID  5a
+  route  direct
+  last heard  45 min ago
+  position  10.500000, 20.000000  56 km away
+
+SCENARIO A route through repeaters is named
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+  contact Giulia type=companion path=2 via=Colle,Rocca
+GIVEN app connected
+THEN node Giulia
+  type  companion
+  key  *
+  ID  *
+  route  2 hops: Colle › Rocca
+  last heard  just now
+
+SCENARIO A shared ID is flagged
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0 key=5a
+  contact Ripa type=repeater path=0 key=5a
+GIVEN app connected
+THEN node Rocca
+  type  repeater
+  key  *
+  ID  5a  shared with Ripa
+  route  direct
+  last heard  just now
+
+SCENARIO What I observed about a repeater
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0 key=5a
+GIVEN app connected
+WHEN radio advert Rocca type=repeater path=1 snr=4.0
+WHEN radio hears public message from=Marco "a" via=Rocca snr=-5.0
+WHEN user opens chat public channel
+WHEN user sends "hello mesh"
+WHEN radio hears my message "hello mesh" via=Rocca
+WHEN user discovers nearby repeaters
+WHEN radio discovery answer from=Rocca heard-me=-6.5 snr=-8.0
+THEN node Rocca
+  type  repeater
+  key  *
+  ID  5a
+  route  direct
+  last heard  just now
+  last advert  1 hop  SNR 4.0
+  heard directly  2 packets  SNR -1.5
+  repeated my messages  1
+  discovery  they hear me -6.5  I hear them -8.0
+
+SCENARIO A node I know little about shows only the basics
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio advert Sole type=companion path=3 snr=2.0
+THEN node Sole
+  type  companion
+  key  *
+  ID  *
+  route  unknown
+  last heard  just now
+  last advert  3 hops  SNR 2.0
