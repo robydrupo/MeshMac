@@ -26,8 +26,9 @@ SCENARIO <title>
 TAGS <tag> ...                     # optional: hardware, slow, ...
 
 GIVEN radio                        # initial state of the radio's digital twin
-  device name=<name> key=<short hex> [freq=<MHz>] [lat=<deg> lon=<deg>] [model=<model, _ for spaces>]
-                                   # freq default 869.618; lat/lon = my position; model as in DEVICE_INFO
+  device name=<name> key=<short hex> [freq=<MHz>] [lat=<deg> lon=<deg>] [model=<model, _ for spaces>] [firmware=<protocol version>]
+                                   # freq default 869.618; lat/lon = my position; model as in DEVICE_INFO;
+                                   # firmware default 14 (older versions refuse newer commands)
   contact <name> type=<companion|repeater|room> path=<n> [lat=<..> lon=<..>] [heard=<n>m|h|d] [key=<short hex>] [via=<repeater>[,…]]
                                    # heard = how long ago the radio last heard it (default: just now)
   queued channel message from=<name> "<text>"   # waiting in the radio's queue (public channel)
@@ -129,6 +130,7 @@ THEN <projection>                  # expected text, compared line by line
 | `settings message` | why the last change was not applied, if it was not |
 | `error` | the error shown to the user, if any (empty = none) |
 | `advert status` | `<zero-hop\|flood> advert sent  <result>`: `listening for repeats…`, `repeated by <names>  <n> cop(y/ies) heard, farthest <n> hop(s)`, `no repeat heard here` (after 1 min), or for zero-hop `not repeated by design: use Discover to see who hears you` |
+| `capabilities` | `all features available`, or `<features>  needs firmware <release> or later` per group the radio lacks |
 | `frame log` | the app's raw frame log since the last `WHEN`: `<app→radio \| radio→app>  <hex>  <meaning>`, `meaning` in the vocabulary of `codec/frames.md`. On screen only, never written to disk. |
 
 Ages: `just now` (under 1 min), `<n> min ago`, `<n> h ago`, `<n> days ago` (rounded down).

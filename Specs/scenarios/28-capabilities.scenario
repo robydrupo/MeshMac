@@ -1,0 +1,49 @@
+# Capabilities: companion commands were added over time; the radio reports its protocol version in DEVICE_INFO
+# (FIRMWARE_VER_CODE). Feature -> first companion release (protocol version), from the firmware history
+# (first appearance of each command in examples/companion_radio; FIRMWARE_VER_CODE at each companion-v… tag):
+#   messages with SNR, ping, device clock: 1.4 (3) — the minimum MeshMac needs
+#   location sharing and auto-add on/off (SET_OTHER_PARAMS): 1.5 (4); battery: 1.7.1 (6); airtime limit: 1.7.3 (7)
+#   discovery, airtime and noise readings, auto-add rules: 1.10 (8); path hash size: 1.14 (10); default region: 1.15 (11)
+# Older firmware answers unknown commands with an error (ERR_CODE_UNSUPPORTED_CMD), so the app does not send them.
+
+SCENARIO A current radio has every feature
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 firmware=14
+GIVEN app connected
+THEN capabilities
+  all features available
+
+SCENARIO An older radio hides what it cannot do
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 firmware=8
+GIVEN app connected
+THEN capabilities
+  path hash size  needs firmware 1.14 or later
+  default region  needs firmware 1.15 or later
+WHEN user opens radio settings
+THEN radio receives
+  get_tuning_params
+  get_autoadd_config
+  get_batt_and_storage
+
+SCENARIO No readings are asked of a radio that cannot give them
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 firmware=7
+GIVEN app connected
+WHEN time passes 2 min
+THEN radio receives
+THEN capabilities
+  discovery, airtime and noise readings, auto-add rules  needs firmware 1.10 or later
+  path hash size  needs firmware 1.14 or later
+  default region  needs firmware 1.15 or later
+
+SCENARIO A radio that is too old is refused clearly
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 firmware=2
+GIVEN app disconnected
+WHEN radio visible MeshCore-Base
+WHEN user connects MeshCore-Base
+THEN status
+  Disconnected
+THEN error
+  this radio's firmware is too old for MeshMac: update to companion firmware 1.4 or later
