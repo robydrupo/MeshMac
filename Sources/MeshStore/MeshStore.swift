@@ -521,8 +521,14 @@ public final class MeshStore {
     }
 
     /// `<zero-hop|flood> advert sent  <result>`, or nil if no advert was sent since launch.
+    /// How long the advert status stays shown: a zero-hop note briefly, a flood result longer.
+    public static let zeroHopStatusDuration: TimeInterval = 60
+    public static let floodStatusDuration: TimeInterval = 10 * 60
+
     public func advertStatus(at date: Date) -> (mode: AdvertMode, sentAt: Date, result: String)? {
         guard let advert = lastAdvert else { return nil }
+        let shownFor = advert.mode == .flood ? Self.floodStatusDuration : Self.zeroHopStatusDuration
+        guard date.timeIntervalSince(advert.sentAt) < shownFor else { return nil }
         guard advert.mode == .flood else {
             return (advert.mode, advert.sentAt, "not repeated by design: use Discover to see who hears you")
         }

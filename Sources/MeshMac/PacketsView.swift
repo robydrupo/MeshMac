@@ -8,7 +8,9 @@ struct PacketsView: View {
     @State private var pathPacket: Int?
 
     var body: some View {
-        let packets = store.packets().reversed().filter { filter.isEmpty || $0.text.localizedCaseInsensitiveContains(filter) }
+        // Oldest at the top, newest at the bottom, like a chat; opens at the newest and follows new ones.
+        let packets = store.packets().filter { filter.isEmpty || $0.text.localizedCaseInsensitiveContains(filter) }
+            ScrollViewReader { proxy in
             List(packets) { packet in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
@@ -34,6 +36,10 @@ struct PacketsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .defaultScrollAnchor(.bottom)
+            .onAppear { if let last = packets.last { proxy.scrollTo(last.id, anchor: .bottom) } }
+            .onChange(of: packets.last?.id) { _, id in if let id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } } }
+            }
             .safeAreaInset(edge: .top, spacing: 0) {
                 TextField("Filter (e.g. advert, Rocca, scoped)", text: $filter)
                     .textFieldStyle(.roundedBorder)
