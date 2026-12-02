@@ -33,6 +33,7 @@ struct PacketsView: View {
                     if let view = store.pathView(ofPacket: packet.id) { PathPanel(view: view) }
                 }
             }
+            .scrollContentBackground(.hidden)
             .safeAreaInset(edge: .top, spacing: 0) {
                 TextField("Filter (e.g. advert, Rocca, scoped)", text: $filter)
                     .textFieldStyle(.roundedBorder)

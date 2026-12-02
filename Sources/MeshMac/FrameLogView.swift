@@ -16,6 +16,7 @@ struct FrameLogView: View {
                     FrameLogRow(entry: entry).id(entry.id)
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
                 .font(.system(.caption, design: .monospaced))
                 .onChange(of: store.nextFrameLogID) { _, _ in
                     if let last = entries.last { proxy.scrollTo(last.id, anchor: .bottom) }
