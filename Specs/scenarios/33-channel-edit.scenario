@@ -1,0 +1,94 @@
+# Adding and removing channels. SET_CHANNEL writes a slot's name (32 bytes) and 16-byte key, and the radio saves
+# it (MyMesh.cpp:1769-1780); the app then reads the slot back. Nothing is transmitted. Hashtag channels ("#name")
+# use the first 16 bytes of SHA-256 of the name as key, so everyone typing the same name shares the channel
+# (MeshCore One ChannelService.swift:162-170). A private channel has a random key, shared as 32 hex characters.
+# Removing writes an empty name and a zero key, like an unused slot (MeshCore One ChannelService.swift:692-703).
+# The app asks for confirmation first (Apply + confirm, as for settings): scenarios start after the confirmation.
+
+SCENARIO Joining a hashtag channel uses the first free slot and the key from its name
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user adds channel #ciclismo
+THEN radio receives
+  set_channel  index=1  name="#ciclismo"  secret=e8651033ec8431d8345cf920df03e166
+  get_channel  index=1
+THEN channels
+  0  Public
+  1  #ciclismo
+
+SCENARIO Joining a private channel with a key someone shared
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user adds channel Amici key=00112233445566778899aabbccddeeff
+THEN radio receives
+  set_channel  index=1  name="Amici"  secret=00112233445566778899aabbccddeeff
+  get_channel  index=1
+THEN channels
+  0  Public
+  1  Amici
+
+SCENARIO Creating a private channel makes a new random key
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user creates channel Amici
+THEN radio receives
+  set_channel  index=1  name="Amici"  secret=*
+  get_channel  index=1
+THEN channels
+  0  Public
+  1  Amici
+
+SCENARIO Removing a channel frees its slot
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 #ciclismo
+GIVEN app connected
+WHEN user removes channel #ciclismo
+THEN radio receives
+  set_channel  index=1  name=""  secret=00000000000000000000000000000000
+  get_channel  index=1
+THEN channels
+  0  Public
+
+SCENARIO A channel already on the radio is not added twice
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 #ciclismo
+GIVEN app connected
+WHEN user adds channel #ciclismo
+THEN radio receives
+THEN settings message
+  #ciclismo is already in slot 1
+
+SCENARIO When every slot is used, nothing is written
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings max-channels=3
+  channel 1 #uno
+  channel 2 #due
+GIVEN app connected
+WHEN user adds channel #tre
+THEN radio receives
+THEN settings message
+  no free channel slot: remove a channel first
+
+SCENARIO Public cannot be removed
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user removes channel Public
+THEN radio receives
+THEN channels
+  0  Public
+
+SCENARIO A key that is not 32 hex characters is refused
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user adds channel Amici key=1234
+THEN radio receives
+THEN settings message
+  a channel key is 32 hexadecimal characters

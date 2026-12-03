@@ -34,7 +34,7 @@ GIVEN radio                        # initial state of the radio's digital twin
   queued channel message from=<name> "<text>"   # waiting in the radio's queue (public channel)
   drops the link after the next message         # it receives (and transmits) the next message, then the link drops before its answer
   fails the first reconnection                   # the first attempt to reconnect after a disconnection fails; later ones work
-  settings [airtime=<factor>] [share-location=yes|no] [max-contacts=<n>] [region=<name>]   # defaults 1.0, no, 350, none
+  settings [airtime=<factor>] [share-location=yes|no] [max-contacts=<n>] [max-channels=<n>] [region=<name>]   # defaults 1.0, no, 350, 40, none
   packets received=<n> errors=<n>  # the radio's packet counters since boot (each packet heard adds one received)
   airtime tx=<s> rx=<s> [noise=<dBm>]   # the radio's airtime counters since boot (seconds); noise floor (default -118)
   channel <slot> <name>            # a channel slot in use (slot 0 is always Public); "#name" = hashtag key
@@ -68,6 +68,9 @@ THEN <projection>                  # expected text, compared line by line
 | `types` | `"<text>"` (appends to the open chat's message box), or `<n> characters` (n letters) |
 | `picks` | `<name>` (chooses a mention suggestion) |
 | `sends the draft` | — (sends the message box and empties it) |
+| `adds channel` | `#<name>` (hashtag: key from the name) or `<name> key=<32 hex>` (a private channel someone shared), confirmed |
+| `creates channel` | `<name>` (a private channel with a new random key), confirmed |
+| `removes channel` | `<name>`, confirmed |
 | `filters the map to` | `heard directly`, `all heard` or `everything` (default) |
 | `reacts to` | `<sender> "<text>" with <emoji>` (on that message in the open chat; `me` for my own messages) |
 | `pings` | `<name>` (a trace along its route and back; the app asks for confirmation first) |

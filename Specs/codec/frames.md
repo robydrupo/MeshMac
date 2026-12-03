@@ -26,6 +26,8 @@ are lowercase hex, `ack` values are hex `0x…`, latitude/longitude are degrees 
 | SEND_SELF_ADVERT zero-hop | app→radio | 07 00 | send_advert  zero-hop | MyMesh.cpp:1297 | — |
 | SEND_SELF_ADVERT flood | app→radio | 07 01 | send_advert  flood | MyMesh.cpp:1297 | — |
 | GET_CHANNEL, spec example | app→radio | 1f 01 | get_channel  index=1 | spec: GET_CHANNEL example; MyMesh.cpp:1752 | — |
+| SET_CHANNEL, hashtag channel | app→radio | 20 01 23 63 69 63 6c 69 73 6d 6f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 e8 65 10 33 ec 84 31 d8 34 5c f9 20 df 03 e1 66 | set_channel  index=1  name="#ciclismo"  secret=e8651033ec8431d8345cf920df03e166 | MyMesh.cpp:1769-1780 (key: first 16 bytes of SHA-256 of "#ciclismo") | — |
+| SET_CHANNEL, clearing a slot | app→radio | 20 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 | set_channel  index=2  name=""  secret=00000000000000000000000000000000 | MyMesh.cpp:1769-1780 | — |
 | GET_DEVICE_TIME | app→radio | 05 | get_device_time | MyMesh.cpp:1281 | — |
 | SEND_CONTROL_DATA, discover repeaters | app→radio | 37 80 04 78 56 34 12 | send_control  discover  filter=repeaters  tag=0x12345678 | companion MyMesh.cpp:2015-2021; simple_repeater MyMesh.cpp:786-803 | — |
 | GET_STATS radio | app→radio | 38 01 | get_stats  radio | MyMesh.cpp:1914-1915 (not on the spec page) | — |
