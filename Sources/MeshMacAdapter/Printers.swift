@@ -129,6 +129,22 @@ public enum Printers {
         store.settingsMessage.map { [$0] } ?? []
     }
 
+    public static func map(_ store: MeshStore) -> [String] {
+        let map = store.mapNodes()
+        var lines = map.placed.sorted { $0.name < $1.name }.map { node in
+            let heard = switch node.hops {
+            case nil: "not heard since connecting"
+            case 0: "direct"
+            case let hops?: "\(hops) hop\(hops == 1 ? "" : "s")"
+            }
+            let position = String(format: "%.4f,%.4f", node.latitude, node.longitude)
+            let age = node.lastHeardSecondsAgo.map { "heard " + Age.text(seconds: $0) }
+            return [node.name, node.type.rawValue, position, heard, age].compactMap { $0 }.joined(separator: "  ")
+        }
+        if map.withoutPosition > 0 { lines.append("\(map.withoutPosition) heard without a position") }
+        return lines
+    }
+
     public static func roomLeft(_ store: MeshStore) -> [String] {
         guard let chat = store.openChat else { return [] }
         let room = store.roomLeft(in: chat)

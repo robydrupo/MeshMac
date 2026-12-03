@@ -252,6 +252,8 @@ public enum UserAction: Sendable, Equatable {
     case types(String)
     case picks(String)
     case sendsDraft
+    /// `filters the map to heard directly|all heard|everything`
+    case filtersMap(String)
     /// `restarts the app`: reload the stored history and reconnect to the last radio.
     case restartsApp
     /// `keeps history of <chat>` (a channel)
@@ -351,6 +353,7 @@ public enum Projection: Sendable, Hashable {
     case ping
     case draft
     case roomLeft
+    case map
     case mentionSuggestions
     case mentionsOfMe(ChatTarget)
     case reactions(ChatTarget)
@@ -396,6 +399,7 @@ extension Projection: CustomStringConvertible {
         case .ping: "ping"
         case .draft: "draft"
         case .roomLeft: "room left"
+        case .map: "map"
         case .radioSettings: "radio settings"
         case .radioSetting(let name): "radio setting \(name)"
         case .settingsMessage: "settings message"

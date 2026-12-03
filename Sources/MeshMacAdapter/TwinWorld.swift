@@ -69,6 +69,12 @@ public final class TwinWorld: SpecWorld {
         case .pings(let name): store.ping(name)
         case .repliesTo(let name): store.reply(to: name)
         case .reactsTo(let sender, let text, let emoji): store.react(to: sender, text: text, emoji: emoji)
+        case .filtersMap(let filter):
+            store.mapFilter = switch filter {
+            case "heard directly": .heardDirectly
+            case "all heard": .allHeard
+            default: .everything
+            }
         case .opensRadioSettings: store.readRadioSettings()
         case .applies(let change): store.apply(Self.change(change))
         case .appliesTogether(let changes): store.apply(changes.map(Self.change))
@@ -140,6 +146,7 @@ public final class TwinWorld: SpecWorld {
         case .ping: Printers.ping(store)
         case .draft: Printers.draft(store)
         case .roomLeft: Printers.roomLeft(store)
+        case .map: Printers.map(store)
         case .radioSettings: Printers.radioSettings(store)
         case .radioSetting(let name): Printers.radioSetting(store, name)
         case .settingsMessage: Printers.settingsMessage(store)

@@ -241,6 +241,12 @@ private struct Parser {
         }
         if let name = suffix(text, after: "picks ") { return .picks(name) }
         if text == "sends the draft" { return .sendsDraft }
+        if let filter = suffix(text, after: "filters the map to ") {
+            guard ["heard directly", "all heard", "everything"].contains(filter) else {
+                throw error(line, "map filter must be heard directly, all heard or everything: \(filter)")
+            }
+            return .filtersMap(filter)
+        }
         if text == "opens radio settings" { return .opensRadioSettings }
         if let list = suffix(text, after: "applies together ") {
             return .appliesTogether(try list.split(separator: ";").map {
@@ -420,6 +426,7 @@ private struct Parser {
         case "ping": return .ping
         case "draft": return .draft
         case "room left": return .roomLeft
+        case "map": return .map
         case "radio settings": return .radioSettings
         case "settings message": return .settingsMessage
         case "error": return .error

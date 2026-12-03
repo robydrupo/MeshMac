@@ -212,6 +212,19 @@ public struct DirectRepeater: Sendable, Equatable {
 }
 
 /// A node heard since connecting, at the fewest hops it was heard with.
+/// A node on the map (memory only).
+public struct MapNode: Sendable, Equatable, Identifiable {
+    public var key: Data
+    public var name: String
+    public var type: ContactType
+    public var latitude: Double
+    public var longitude: Double
+    /// Fewest hops heard at since connecting; nil = not heard since connecting.
+    public var hops: Int?
+    public var lastHeardSecondsAgo: Int?
+    public var id: Data { key }
+}
+
 public struct FarNode: Sendable, Equatable {
     public enum Kind: String, Sendable { case advert, message }
     public var name: String
@@ -1681,6 +1694,46 @@ public final class MeshStore {
     }
 
     /// Nodes heard since connecting, each at its fewest hops, top 5 by hops.
+    // MARK: Map
+
+    /// Which nodes the map shows.
+    public enum MapFilter: String, Sendable, CaseIterable {
+        case heardDirectly = "Heard directly"
+        case allHeard = "All heard"
+        case everything = "Everything the radio knows"
+    }
+
+    public var mapFilter: MapFilter = .everything
+
+    /// Fewest hops a node was heard at since connecting (adverts by key, messages by name); nil = not heard.
+    public func fewestHops(_ contact: Contact) -> Int? {
+        let byKey = nearestHops["key:" + contact.publicKey.map { String(format: "%02x", $0) }.joined()]?.hops
+        let byName = nearestHops["name:" + contact.name]?.hops
+        return [byKey, byName].compactMap { $0 }.min()
+    }
+
+    /// Nodes with a position for the map, and how many pass the filter without one. Memory only.
+    public func mapNodes() -> (placed: [MapNode], withoutPosition: Int) {
+        var placed: [MapNode] = []
+        var withoutPosition = 0
+        for contact in contacts {
+            let hops = fewestHops(contact)
+            switch mapFilter {
+            case .heardDirectly where hops != 0: continue
+            case .allHeard where hops == nil: continue
+            default: break
+            }
+            guard let latitude = contact.latitude, let longitude = contact.longitude else {
+                if hops != nil { withoutPosition += 1 }  // heard, but it does not share a position
+                continue
+            }
+            placed.append(MapNode(
+                key: contact.publicKey, name: contact.name, type: contact.type, latitude: latitude, longitude: longitude,
+                hops: hops, lastHeardSecondsAgo: contact.lastHeard.map { Int(radioNow) - Int($0) }))
+        }
+        return (placed, withoutPosition)
+    }
+
     public func farthest() -> [FarNode] {
         var byName: [String: FarNode] = [:]
         for (origin, seen) in nearestHops {
