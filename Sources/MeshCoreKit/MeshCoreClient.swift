@@ -300,6 +300,10 @@ public actor MeshCoreClient {
             Task {
                 do {
                     try await self.transport.send(frame)
+                } catch TransportError.disconnected {
+                    // The link dropped while writing: the radio may have received the command anyway.
+                    Diagnostics.frames.error("link lost while writing \(command.name, privacy: .public)")
+                    self.fail(id: id, ClientError.connectionLost)
                 } catch {
                     Diagnostics.frames.error("send failed: \(String(describing: error), privacy: .public)")
                     self.fail(id: id, error)

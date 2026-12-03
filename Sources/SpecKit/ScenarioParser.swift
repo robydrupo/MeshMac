@@ -198,6 +198,8 @@ private struct Parser {
             current!.radio!.failsFirstReconnection = true
         case "drops" where text == "drops the link after the next message":
             current!.radio!.dropsLinkAfterNextMessage = true
+        case "drops" where text == "drops the link during the next message":
+            current!.radio!.dropsLinkDuringNextMessage = true
         case "queued" where text.hasPrefix("queued channel message "):
             let (from, body) = try fromAndText(String(text.dropFirst("queued channel message ".count)), line: line)
             current!.radio!.queuedChannelMessages.append(QueuedMessage(from: from, text: body))

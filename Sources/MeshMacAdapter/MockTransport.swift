@@ -42,10 +42,19 @@ public final class MockTransport: Transport, @unchecked Sendable {
 
     public func send(_ frame: Data) async throws {
         guard lock.withLock({ connected }) else { throw TransportError.notConnected }
-        if twin.dropsLink(after: frame) {
+        switch twin.linkDrop(for: frame) {
+        case .afterWrite:
             _ = twin.receive(frame)  // the radio got it (and transmits it); its answer is lost with the link
             radioDropped()
             return
+        case .duringWrite:
+            // The radio got it, but the write never completes: like CoreBluetooth, the write fails first and the
+            // disconnection is reported after.
+            _ = twin.receive(frame)
+            defer { radioDropped() }
+            throw TransportError.disconnected("The connection has timed out unexpectedly.")
+        case .none:
+            break
         }
         for reply in twin.receive(frame) { emit(.frame(reply)) }
     }

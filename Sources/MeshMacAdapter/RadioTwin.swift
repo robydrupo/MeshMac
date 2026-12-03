@@ -29,6 +29,7 @@ public final class RadioTwin: @unchecked Sendable {
     private var visible = false
     private var queuedMessages: [Data] = []
     private var dropsLinkAfterNextMessage = false
+    private var dropsLinkDuringNextMessage = false
     private var failsFirstReconnection = false
     private var connections = 0
     private var acks: [String: UInt32] = [:]
@@ -75,16 +76,18 @@ public final class RadioTwin: @unchecked Sendable {
         }
     }
 
-    /// True once, for the first message sent after `drops the link after the next message`.
-    public func dropsLink(after frame: Data) -> Bool {
-        guard let command = try? FrameCodec.decodeCommand(frame) else { return false }
+    public enum LinkDrop { case none, afterWrite, duringWrite }
+
+    /// For the first message sent after `drops the link after/during the next message`: when the link drops.
+    public func linkDrop(for frame: Data) -> LinkDrop {
+        guard let command = try? FrameCodec.decodeCommand(frame) else { return .none }
         switch command {
         case .sendText, .sendChannelText:
             return lock.withLock {
-                defer { dropsLinkAfterNextMessage = false }
-                return dropsLinkAfterNextMessage
+                defer { dropsLinkAfterNextMessage = false; dropsLinkDuringNextMessage = false }
+                return dropsLinkDuringNextMessage ? .duringWrite : dropsLinkAfterNextMessage ? .afterWrite : .none
             }
-        default: return false
+        default: return .none
         }
     }
 
@@ -124,6 +127,7 @@ public final class RadioTwin: @unchecked Sendable {
                 channels[channel.slot] = (channel.name, Self.channelSecret(channel.name))
             }
             dropsLinkAfterNextMessage = setup.dropsLinkAfterNextMessage
+            dropsLinkDuringNextMessage = setup.dropsLinkDuringNextMessage
             failsFirstReconnection = setup.failsFirstReconnection
             queuedMessages = setup.queuedChannelMessages.map { channelMessageFrame(from: $0.from, text: $0.text) }
         }

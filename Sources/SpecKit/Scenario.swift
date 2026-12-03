@@ -40,6 +40,9 @@ public struct RadioSetup: Sendable, Equatable {
     public var queuedChannelMessages: [QueuedMessage]
     /// `drops the link after the next message`: it receives the next message, then the link drops before its answer.
     public var dropsLinkAfterNextMessage = false
+    /// `drops the link during the next message`: it receives the next message, but the link drops before the write
+    /// completes (macOS reports the write as failed).
+    public var dropsLinkDuringNextMessage = false
     /// `fails the first reconnection`: the first attempt to reconnect after a disconnection fails.
     public var failsFirstReconnection = false
     /// `channel <slot> <name>`: channel slots in use besides slot 0 (Public).
