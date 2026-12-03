@@ -1,0 +1,48 @@
+# Mesh map: every node with a known position (from its advert or the radio's contact list), with how it was heard:
+# `direct` (0 hops), `<n> hops` (fewest seen since connecting) or `not heard since connecting`, and when it was last
+# heard. Nodes without a position are counted. Filters: heard directly, all heard, everything (default).
+# Memory only, like everything about other nodes.
+# Lines are sorted by name; positions with 4 decimals; the count of nodes without a position comes last.
+
+SCENARIO A node heard directly is on the map
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio advert Rocca type=repeater path=0 lat=45.1000 lon=7.6000
+THEN map
+  Rocca  repeater  45.1000,7.6000  direct  heard just now
+
+SCENARIO A node heard through repeaters shows its hops
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio advert Colle type=repeater path=3 lat=45.2000 lon=7.7000
+THEN map
+  Colle  repeater  45.2000,7.7000  3 hops  heard just now
+
+SCENARIO Nodes without a position are counted, not placed
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio advert Marco type=companion path=1
+THEN map
+  1 heard without a position
+
+SCENARIO Nodes the radio knows but not heard since connecting are shown as such
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Lago type=room path=2 lat=45.3000 lon=7.5000 heard=3h
+GIVEN app connected
+THEN map
+  Lago  room  45.3000,7.5000  not heard since connecting  heard 3 h ago
+
+SCENARIO The direct filter keeps only nodes heard directly
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio advert Rocca type=repeater path=0 lat=45.1000 lon=7.6000
+WHEN radio advert Colle type=repeater path=3 lat=45.2000 lon=7.7000
+WHEN user filters the map to heard directly
+THEN map
+  Rocca  repeater  45.1000,7.6000  direct  heard just now
