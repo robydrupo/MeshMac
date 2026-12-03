@@ -61,6 +61,7 @@ THEN <projection>                  # expected text, compared line by line
 | `scans` | — (looks for radios nearby) |
 | `connects` | `<BLE device name>` |
 | `disconnects` | — (the link drops and the radio is out of reach until `visible` again) |
+| `removes contact` | `<name>` (the radio forgets a contact, e.g. deleted from the phone app) |
 | `drops the link` | — (the link drops; the radio is still in reach but is not seen in a scan) |
 | `opens chat` | `<contact>`, `public channel` or `channel <name>` |
 | `sends` | `"<text>"` (in the open chat) |
@@ -135,6 +136,7 @@ THEN <projection>                  # expected text, compared line by line
 | `spot finder` | `noise floor  <dBm> dBm  <rating>`, `best repeater  <name>  SNR <x>  margin <m> dB` or `best repeater  none heard`, `repeaters heard  <n> in the last 5 min`, `packets  <n> received  <e> with errors [(<x>%)]` (since opened; share shown when anything was received) |
 | `ping` | `waiting for <name>`, `no answer from <name>  lost on the way out or back: the radio can't tell where`, `<name> can't be pinged: …`, `can't ping this route: …`, or `<name> answered  round trip <s> s` then `<from> → <to>  SNR <x>  [weakest]` per hop (`weakest` on the lowest SNR, the first on a tie, only when the ping went through more than one repeater) |
 | `weak link` | per piece: `<farthest repeater>  waiting \| answered  lowest SNR <x> \| no answer`, then `weak link  between <A> and <B>[, or a one-off loss: every shorter piece answered]`; or `nothing to find: …` |
+| `contacts sync` | how the last connection loaded the contacts: `all contacts`, `changes since the last sync`, or `all contacts: the radio's count did not match` |
 | `ping progress` | one line per hop of the last ping's route: `<from> → <to>  SNR <x>`, `<from> → <to>  waiting`, or `<from> → <to>  not heard` (no answer, and no overheard copy told this hop) |
 | `ping history` | the last 5 finished pings, newest first: `<name>  answered  lowest SNR <x>` or `<name>  no answer` |
 | `map` | nodes with a position, by name: `<name>  <type>  <lat>,<lon>  <direct \| n hops \| not heard since connecting>  heard <age>` (4 decimals; age as in `contacts`), then `<n> heard without a position` if any (nodes heard since connecting that share no position, within the filter) |

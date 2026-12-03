@@ -35,3 +35,47 @@ GIVEN app connected
 WHEN radio path learned Giulia path=1
 THEN contacts
   Giulia  companion  path 1
+
+# Contacts sync: the first connection loads every contact. A reconnection to the same radio asks only for the contacts
+# changed since the last sync (GET_CONTACTS with "since", companion MyMesh.cpp:1232-1250, filter at 2576), which is
+# much faster with hundreds of contacts. CONTACTS_START gives the radio's total, not the filtered count: when the
+# merged list does not match it (a contact was removed meanwhile, e.g. from the phone app), every contact is loaded.
+# Lines: "all contacts", "changes since the last sync", or "all contacts: the radio's count did not match".
+
+SCENARIO The first connection loads every contact
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+THEN contacts sync
+  all contacts
+
+SCENARIO A reconnection asks only for the contacts changed meanwhile
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio drops the link
+WHEN radio advert Sole type=companion path=1
+WHEN time passes 10 s
+THEN contacts sync
+  changes since the last sync
+THEN contacts
+  Colle  repeater  path 1
+  Rocca  repeater  path 0
+  Sole  companion  path unknown
+
+SCENARIO A contact removed meanwhile makes the app load every contact
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio drops the link
+WHEN radio removes contact Colle
+WHEN time passes 10 s
+THEN contacts sync
+  all contacts: the radio's count did not match
+THEN contacts
+  Rocca  repeater  path 0
