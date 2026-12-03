@@ -247,6 +247,8 @@ public enum UserAction: Sendable, Equatable {
     case pings(String)
     /// `pings path of last message <target>`: a trace along the repeaters that message came through and back.
     case pingsPathOfLastMessage(ChatTarget)
+    /// `finds the weak link`: after a ping with no answer, pings shorter pieces of its route (confirmed by the user).
+    case findsWeakLink
     case opensRadioSettings
     /// `applies <change>`: a confirmed change of a radio setting.
     case applies(SettingChange)
@@ -364,6 +366,7 @@ public enum Projection: Sendable, Hashable {
     case spotFinder
     case ping
     case pingHistory
+    case weakLink
     case draft
     case roomLeft
     case map
@@ -411,6 +414,7 @@ extension Projection: CustomStringConvertible {
         case .spotFinder: "spot finder"
         case .ping: "ping"
         case .pingHistory: "ping history"
+        case .weakLink: "weak link"
         case .draft: "draft"
         case .roomLeft: "room left"
         case .map: "map"

@@ -249,10 +249,13 @@ import Testing
             WHEN user pings path of last message channel #ciclismo
             WHEN user pings path of last message Giulia
             THEN ping history
+            WHEN user finds the weak link
+            THEN weak link
             """)[0]
         #expect(p.steps.map(\.kind) == [
             .user(.pingsPathOfLastMessage(.publicChannel)), .user(.pingsPathOfLastMessage(.channel("#ciclismo"))),
             .user(.pingsPathOfLastMessage(.contact("Giulia"))), .then(.pingHistory, expected: []),
+            .user(.findsWeakLink), .then(.weakLink, expected: []),
         ])
     }
 

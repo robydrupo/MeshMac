@@ -235,6 +235,7 @@ private struct Parser {
         if text == "discovers nearby repeaters" { return .discoversRepeaters }
         if text == "restarts the app" { return .restartsApp }
         if text == "opens spot finder" { return .opensSpotFinder }
+        if text == "finds the weak link" { return .findsWeakLink }
         if text == "pings path of last message public channel" { return .pingsPathOfLastMessage(.publicChannel) }
         if let name = suffix(text, after: "pings path of last message channel ") { return .pingsPathOfLastMessage(.channel(name)) }
         if let name = suffix(text, after: "pings path of last message ") { return .pingsPathOfLastMessage(.contact(name)) }
@@ -440,6 +441,7 @@ private struct Parser {
         case "spot finder": return .spotFinder
         case "ping": return .ping
         case "ping history": return .pingHistory
+        case "weak link": return .weakLink
         case "draft": return .draft
         case "room left": return .roomLeft
         case "map": return .map

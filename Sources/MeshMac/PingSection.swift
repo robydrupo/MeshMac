@@ -17,6 +17,9 @@ struct PingSection: View {
                 PingStatusText(store: store, target: contact.name, date: date)
             }
             PingHops(store: store, target: contact.name, date: date)
+            if case .noAnswer(let name) = store.pingStatus(at: date), name == contact.name {
+                WeakLinkSection(store: store, date: date)
+            }
             PingHistoryList(store: store, date: date)
         }
         .padding(10)
@@ -94,6 +97,56 @@ struct PingHistoryList: View {
                     }
                 }
                 .font(.caption)
+            }
+        }
+    }
+}
+
+/// After a ping through two or more repeaters got no answer: "Find the Weak Link…", its progress and its result.
+struct WeakLinkSection: View {
+    let store: MeshStore
+    let date: Date
+    @State private var confirming = false
+
+    var body: some View {
+        let (report, nothing) = store.weakLinkReport(at: date)
+        if report == nil, nothing == nil, store.weakLinkUnavailable(at: date) == nil {
+            Button("Find the Weak Link…") { confirming = true }
+                .disabled(!store.connection.isConnected)
+                .help("Pings shorter pieces of this route, one repeater further each time, until one gets no answer")
+                .confirmationDialog("Find the weak link?", isPresented: $confirming) {
+                    Button("Start") { store.findWeakLink() }
+                } message: {
+                    Text("Pings shorter pieces of the route and stops at the first without an answer: at most \(store.weakLinkMaxTransmissions()) short transmissions on the mesh.")
+                }
+        }
+        if let nothing {
+            Text("Nothing to find: \(nothing)").font(.caption).foregroundStyle(.secondary)
+        }
+        if let report {
+            Divider()
+            Text("Weak link").font(.caption).foregroundStyle(.secondary)
+            ForEach(Array(report.pieces.enumerated()), id: \.offset) { _, piece in
+                HStack {
+                    Text("me ↔ \(piece.name)").lineLimit(1)
+                    Spacer()
+                    switch piece.state {
+                    case .waiting: ProgressView().controlSize(.mini)
+                    case .answered(let snr): Text("answered · lowest SNR \(snr, specifier: "%.1f")").monospacedDigit().foregroundStyle(.green)
+                    case .noAnswer: Text("no answer").foregroundStyle(.red)
+                    }
+                }
+                .font(.callout)
+            }
+            switch report.verdict {
+            case .between(let a, let b)?:
+                Label("Weak link between \(a) and \(b)", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange).font(.callout.bold())
+            case .lastOrOneOff(let a, let b)?:
+                Label("Weak link between \(a) and \(b), or a one-off loss: every shorter piece answered",
+                      systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            case nil: EmptyView()
             }
         }
     }

@@ -67,6 +67,7 @@ public final class TwinWorld: SpecWorld {
         case .restartsApp: try await restart()
         case .opensSpotFinder: store.openSpotFinder()
         case .pings(let name): store.ping(name)
+        case .findsWeakLink: store.findWeakLink()
         case .pingsPathOfLastMessage(let target):
             let id: ChatID = switch target {
             case .publicChannel: .publicChannel
@@ -157,6 +158,7 @@ public final class TwinWorld: SpecWorld {
         case .spotFinder: Printers.spotFinder(store)
         case .ping: Printers.ping(store)
         case .pingHistory: Printers.pingHistory(store)
+        case .weakLink: Printers.weakLink(store)
         case .draft: Printers.draft(store)
         case .roomLeft: Printers.roomLeft(store)
         case .map: Printers.map(store)

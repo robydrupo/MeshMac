@@ -320,6 +320,28 @@ public enum PingStatus: Sendable, Equatable {
     }
 }
 
+/// Finding the weak link of a ping that got no answer: shorter pieces of its route, one repeater further each time.
+public struct WeakLinkReport: Sendable, Equatable {
+    public enum PieceState: Sendable, Equatable {
+        case waiting
+        case answered(lowestSNR: Double)
+        case noAnswer
+    }
+    public enum Verdict: Sendable, Equatable {
+        /// The first piece without an answer: between the last that answered (or "me") and its farthest repeater.
+        case between(String, String)
+        /// Every shorter piece answered: the last link, or a one-off loss.
+        case lastOrOneOff(String, String)
+    }
+    /// Each piece by its farthest repeater.
+    public var pieces: [(name: String, state: PieceState)]
+    public var verdict: Verdict?
+
+    public static func == (a: Self, b: Self) -> Bool {
+        a.verdict == b.verdict && a.pieces.map(\.name) == b.pieces.map(\.name) && a.pieces.map(\.state) == b.pieces.map(\.state)
+    }
+}
+
 /// A finished ping, for comparing: the target and its lowest SNR (nil = no answer).
 public struct PingResult: Sendable, Equatable {
     public var target: String
@@ -1634,6 +1656,8 @@ public final class MeshStore {
         }
         let tag = refusal == nil ? UInt32.random(in: 1...UInt32.max) : 0
         ping = (target, names, ids, tag, now(), nil, nil, nil, refusal)
+        weakLink = nil
+        weakLinkRefusal = nil
         guard refusal == nil else { return }
         run { store in
             let timeout = try await store.client.sendTracePath(tag: tag, path: ids.reduce(Data(), +), hashSize: ids.first?.count ?? 1)
@@ -1642,6 +1666,7 @@ public final class MeshStore {
     }
 
     private func traceArrived(_ trace: TraceData) {
+        if weakLink?.current?.tag == trace.tag { weakLinkPieceAnswered(trace); return }
         guard ping?.tag == trace.tag, ping?.answer == nil else { return }
         ping?.answer = trace
         ping?.answeredAt = now()
@@ -1679,6 +1704,101 @@ public final class MeshStore {
         case .noAnswer(let name): PingResult(target: name, lowestSNR: nil)
         default: nil
         }
+    }
+
+    // MARK: Weak link
+
+    private struct WeakLinkPiece {
+        var tag: UInt32
+        var sentAt: Date
+        var timeout: TimeInterval?
+    }
+    /// The route out of the ping being split (IDs and names, nearest first), the answered pieces' lowest SNR, and
+    /// the piece waiting for its answer. Memory only.
+    private var weakLink: (ids: [Data], names: [String], answered: [Double], current: WeakLinkPiece?)?
+
+    /// The route out of the last ping (IDs and names, nearest first): the first half of its out-and-back route.
+    private var lastPingRouteOut: (ids: [Data], names: [String]) {
+        guard let ping else { return ([], []) }
+        let half = (ping.ids.count + 1) / 2
+        return (Array(ping.ids.prefix(half)), Array(ping.names.prefix(half)))
+    }
+
+    /// Why the weak link of the last ping can't be looked for (nil = it can).
+    public func weakLinkUnavailable(at date: Date) -> String? {
+        switch pingStatus(at: date) {
+        case .noAnswer(let target):
+            if lastPingRouteOut.ids.count < 2 {
+                return "the ping went through one repeater only, so the weak link is between me and \(target)"
+            }
+            return nil
+        case .answered: return "the last ping answered"
+        case .waiting: return "the ping is still waiting for its answer"
+        default: return "no ping without an answer"
+        }
+    }
+
+    /// The most packets finding the weak link can put on air: piece k (1…n-1) sends 2k.
+    public func weakLinkMaxTransmissions() -> Int {
+        let n = lastPingRouteOut.ids.count
+        return n * (n - 1)
+    }
+
+    /// Pings shorter pieces of the last ping's route until one gets no answer. Transmits: the UI asks first.
+    public func findWeakLink() {
+        if let reason = weakLinkUnavailable(at: now()) {
+            weakLinkRefusal = reason
+            weakLink = nil
+            return
+        }
+        guard connection.isConnected else { return }
+        weakLinkRefusal = nil
+        let out = lastPingRouteOut
+        weakLink = (out.ids, out.names, [], nil)
+        sendWeakLinkPiece()
+    }
+
+    /// Why the last "find the weak link" did nothing.
+    private var weakLinkRefusal: String?
+
+    private func sendWeakLinkPiece() {
+        guard let link = weakLink else { return }
+        let k = link.answered.count + 1
+        let ids = Array(link.ids.prefix(k)) + link.ids.prefix(k - 1).reversed()
+        let tag = UInt32.random(in: 1...UInt32.max)
+        weakLink?.current = WeakLinkPiece(tag: tag, sentAt: now(), timeout: nil)
+        run { store in
+            let timeout = try await store.client.sendTracePath(tag: tag, path: ids.reduce(Data(), +), hashSize: ids.first?.count ?? 1)
+            if store.weakLink?.current?.tag == tag { store.weakLink?.current?.timeout = TimeInterval(timeout) / 1000 }
+        }
+    }
+
+    private func weakLinkPieceAnswered(_ trace: TraceData) {
+        guard let link = weakLink else { return }
+        weakLink?.answered.append((trace.snrs + [trace.finalSNR]).min() ?? trace.finalSNR)
+        weakLink?.current = nil
+        // The full route got no answer: pieces 1…n-1 are tried, the last link is what is left.
+        if link.answered.count + 1 < link.ids.count - 1 { sendWeakLinkPiece() }
+    }
+
+    /// Progress and result of finding the weak link; nil when it was never asked for.
+    public func weakLinkReport(at date: Date) -> (report: WeakLinkReport?, nothingToFind: String?) {
+        if let reason = weakLinkRefusal { return (nil, reason) }
+        guard let link = weakLink else { return (nil, nil) }
+        var pieces = link.answered.enumerated().map { (name: link.names[$0.offset], state: WeakLinkReport.PieceState.answered(lowestSNR: $0.element)) }
+        var verdict: WeakLinkReport.Verdict?
+        if let current = link.current {
+            let name = link.names[pieces.count]
+            if let timeout = current.timeout, date.timeIntervalSince(current.sentAt) > timeout {
+                pieces.append((name, .noAnswer))
+                verdict = .between(pieces.count == 1 ? "me" : link.names[pieces.count - 2], name)
+            } else {
+                pieces.append((name, .waiting))
+            }
+        } else {
+            verdict = .lastOrOneOff(link.names[link.names.count - 2], link.names[link.names.count - 1])
+        }
+        return (WeakLinkReport(pieces: pieces, verdict: verdict), nil)
     }
 
     // MARK: Spot finder

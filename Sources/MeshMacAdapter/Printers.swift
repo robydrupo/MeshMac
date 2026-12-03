@@ -176,6 +176,25 @@ public enum Printers {
         }
     }
 
+    public static func weakLink(_ store: MeshStore) -> [String] {
+        let (report, nothing) = store.weakLinkReport(at: store.now())
+        if let nothing { return ["nothing to find: \(nothing)"] }
+        guard let report else { return [] }
+        var lines = report.pieces.map { piece in
+            switch piece.state {
+            case .waiting: "\(piece.name)  waiting"
+            case .answered(let snr): "\(piece.name)  answered  lowest SNR \(String(format: "%.1f", snr))"
+            case .noAnswer: "\(piece.name)  no answer"
+            }
+        }
+        switch report.verdict {
+        case .between(let a, let b)?: lines.append("weak link  between \(a) and \(b)")
+        case .lastOrOneOff(let a, let b)?: lines.append("weak link  between \(a) and \(b), or a one-off loss: every shorter piece answered")
+        case nil: break
+        }
+        return lines
+    }
+
     public static func pingHistory(_ store: MeshStore) -> [String] {
         store.pingHistory(at: store.now()).map { result in
             result.lowestSNR.map { "\(result.target)  answered  lowest SNR \(String(format: "%.1f", $0))" } ?? "\(result.target)  no answer"

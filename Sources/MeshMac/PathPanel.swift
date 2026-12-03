@@ -50,6 +50,9 @@ struct PathPanel: View {
                             PingStatusText(store: store, target: route.target, date: timeline.date)
                         }
                         PingHops(store: store, target: route.target, date: timeline.date)
+                        if case .noAnswer(let name) = store.pingStatus(at: timeline.date), name == route.target {
+                            WeakLinkSection(store: store, date: timeline.date)
+                        }
                     }
                 }
                 .confirmationDialog("Ping this route?", isPresented: $confirmPing) {
