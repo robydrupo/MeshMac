@@ -35,6 +35,17 @@ WHEN time passes 10 s
 THEN status
   Connected to MeshCore-Base
 
+SCENARIO Reconnection does not wait for the radio to show up in a scan
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio drops the link
+THEN status
+  Reconnecting to MeshCore-Base…
+WHEN time passes 10 s
+THEN status
+  Connected to MeshCore-Base
+
 SCENARIO A user-initiated disconnection does not reconnect
 GIVEN radio
   device name=MeshCore-Base key=a1b2c3

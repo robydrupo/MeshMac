@@ -59,7 +59,8 @@ THEN <projection>                  # expected text, compared line by line
 |---|---|
 | `scans` | — (looks for radios nearby) |
 | `connects` | `<BLE device name>` |
-| `disconnects` | — |
+| `disconnects` | — (the link drops and the radio is out of reach until `visible` again) |
+| `drops the link` | — (the link drops; the radio is still in reach but is not seen in a scan) |
 | `opens chat` | `<contact>`, `public channel` or `channel <name>` |
 | `sends` | `"<text>"` (in the open chat) |
 | `sends advert` | `zero-hop` or `flood` |
