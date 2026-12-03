@@ -94,6 +94,8 @@ THEN <projection>                  # expected text, compared line by line
 | `discovery answer` | `from=<repeater> heard-me=<snr> snr=<snr>` (a repeater answers my discovery: how well it heard me, how well I heard it) |
 | `overhears discovery answer` | same arguments (an answer to someone else's discovery) |
 | `airtime` | `tx=<s> rx=<s> [noise=<dBm>]` (the radio's airtime counters move to these values) |
+| `hears my ping` | `snr=<x>[,<y>…]` (a copy of my last ping, overheard as passed on by a repeater: the SNRs it carries, one per hop so far) |
+| `hears someone else's ping` | `snr=<x>[,<y>…]` (the same, for a trace with another tag) |
 | `ping answer` | `snr=<x>,<y>,…` (my ping came back: the SNR at each hop, then mine) |
 | `packets` | `received=<n> errors=<n>` (the radio's packet counters move to these values) |
 | `hears packet` | `snr=<x> [to=me]` (a direct message relayed one hop, between other nodes or, with `to=me`, addressed to me) |
@@ -131,6 +133,7 @@ THEN <projection>                  # expected text, compared line by line
 | `spot finder` | `noise floor  <dBm> dBm  <rating>`, `best repeater  <name>  SNR <x>  margin <m> dB` or `best repeater  none heard`, `repeaters heard  <n> in the last 5 min`, `packets  <n> received  <e> with errors [(<x>%)]` (since opened; share shown when anything was received) |
 | `ping` | `waiting for <name>`, `no answer from <name>  lost on the way out or back: the radio can't tell where`, `<name> can't be pinged: …`, `can't ping this route: …`, or `<name> answered  round trip <s> s` then `<from> → <to>  SNR <x>  [weakest]` per hop (`weakest` on the lowest SNR, the first on a tie, only when the ping went through more than one repeater) |
 | `weak link` | per piece: `<farthest repeater>  waiting \| answered  lowest SNR <x> \| no answer`, then `weak link  between <A> and <B>[, or a one-off loss: every shorter piece answered]`; or `nothing to find: …` |
+| `ping progress` | one line per hop of the last ping's route: `<from> → <to>  SNR <x>`, `<from> → <to>  waiting`, or `<from> → <to>  not heard` (no answer, and no overheard copy told this hop) |
 | `ping history` | the last 5 finished pings, newest first: `<name>  answered  lowest SNR <x>` or `<name>  no answer` |
 | `map` | nodes with a position, by name: `<name>  <type>  <lat>,<lon>  <direct \| n hops \| not heard since connecting>  heard <age>` (4 decimals; age as in `contacts`), then `<n> heard without a position` if any (nodes heard since connecting that share no position, within the filter) |
 | `room left` | room left in the open chat's message box: `<n> bytes left` (`1 byte left`), or `<n> bytes too many` (`1 byte too many`) |

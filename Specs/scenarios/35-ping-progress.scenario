@@ -1,0 +1,108 @@
+# Ping progress: while a ping travels, my radio may overhear repeaters near me passing it on. The radio gives the
+# app every packet it hears (PUSH_CODE_LOG_RX_DATA, Dispatcher.cpp:199, companion MyMesh.cpp:292-302). A trace
+# carries its tag, and each repeater writes into it the SNR at which it heard the previous hop (Mesh.cpp:59-60;
+# path_len counts them, Mesh.cpp sendDirect). So a copy of my ping, matched by tag, gives the SNR of every hop up to
+# the repeater that sent it. Hops beyond it stay unknown until the answer, which gives them all (21-ping).
+# Copies of other people's traces are ignored. Memory only.
+# Lines, one per hop of the route: "<from> → <to>  SNR <x>" (known), "<from> → <to>  waiting" (not yet),
+# "<from> → <to>  not heard" (the ping got no answer and no copy told this hop).
+
+SCENARIO Before anything is overheard every hop is waiting
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1 via=Rocca
+GIVEN app connected
+WHEN user pings Colle
+THEN ping progress
+  me → Rocca  waiting
+  Rocca → Colle  waiting
+  Colle → Rocca  waiting
+  Rocca → me  waiting
+
+SCENARIO Overhearing the first repeater pass my ping on fills in the first hop
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1 via=Rocca
+GIVEN app connected
+WHEN user pings Colle
+WHEN radio hears my ping snr=6.0
+THEN ping progress
+  me → Rocca  SNR 6.0
+  Rocca → Colle  waiting
+  Colle → Rocca  waiting
+  Rocca → me  waiting
+
+SCENARIO A copy from further along fills in every hop up to it
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1 via=Rocca
+GIVEN app connected
+WHEN user pings Colle
+WHEN radio hears my ping snr=6.0,-7.5
+THEN ping progress
+  me → Rocca  SNR 6.0
+  Rocca → Colle  SNR -7.5
+  Colle → Rocca  waiting
+  Rocca → me  waiting
+
+SCENARIO Someone else's ping is not mine
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1 via=Rocca
+GIVEN app connected
+WHEN user pings Colle
+WHEN radio hears someone else's ping snr=6.0
+THEN ping progress
+  me → Rocca  waiting
+  Rocca → Colle  waiting
+  Colle → Rocca  waiting
+  Rocca → me  waiting
+
+SCENARIO The answer fills in every hop
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1 via=Rocca
+GIVEN app connected
+WHEN user pings Colle
+WHEN radio hears my ping snr=6.0
+WHEN radio ping answer snr=6.0,-7.5,-7.0,5.5
+THEN ping progress
+  me → Rocca  SNR 6.0
+  Rocca → Colle  SNR -7.5
+  Colle → Rocca  SNR -7.0
+  Rocca → me  SNR 5.5
+
+SCENARIO Without an answer, the hops no copy told about are not heard
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1 via=Rocca
+GIVEN app connected
+WHEN user pings Colle
+WHEN radio hears my ping snr=6.0
+WHEN time passes 30 s
+THEN ping progress
+  me → Rocca  SNR 6.0
+  Rocca → Colle  not heard
+  Colle → Rocca  not heard
+  Rocca → me  not heard
+
+SCENARIO A message's route shows its progress the same way
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca
+WHEN user pings path of last message public channel
+WHEN radio hears my ping snr=4.0
+THEN ping progress
+  me → Rocca  SNR 4.0
+  Rocca → Colle  waiting
+  Colle → Rocca  waiting
+  Rocca → me  waiting
