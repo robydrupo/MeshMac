@@ -80,6 +80,14 @@ struct ContentView: View {
             }
             ToolbarItem {
                 Button {
+                    openWindow(id: "map")
+                } label: {
+                    Label("Map", systemImage: "map")
+                }
+                .help("Every node with a known position: icon = type, colour = how it was heard")
+            }
+            ToolbarItem {
+                Button {
                     showFrameLog.toggle()
                 } label: {
                     Label("Packets and frames", systemImage: "list.bullet.rectangle")

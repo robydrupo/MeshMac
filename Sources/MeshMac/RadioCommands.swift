@@ -52,6 +52,8 @@ struct RadioCommands: Commands {
             Divider()
             Button("Signal Window") { openWindow(id: "signal") }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
+            Button("Mesh Map") { openWindow(id: "map") }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
         }
     }
 }

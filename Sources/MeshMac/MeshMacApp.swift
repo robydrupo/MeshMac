@@ -28,6 +28,11 @@ struct MeshMacApp: App {
             SignalView(store: store)
         }
         .defaultSize(width: 600, height: 720)
+        // Every node with a known position (memory only).
+        Window("Mesh Map", id: "map") {
+            MeshMapView(store: store)
+        }
+        .defaultSize(width: 900, height: 650)
         // MeshMac → Settings… (⌘,): the radio's settings.
         Settings {
             SettingsView(store: store)
