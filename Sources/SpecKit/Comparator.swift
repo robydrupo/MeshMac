@@ -1,7 +1,8 @@
 import Foundation
 
 /// Compares projection text as defined in `Specs/README.md`:
-/// columns are separated by two or more spaces, `*` in an expected cell matches any value.
+/// columns are separated by two or more spaces, `*` in an expected cell matches any value, `<field>=*` any value
+/// of that field.
 public enum Comparator {
     /// Splits a line into trimmed cells on runs of two or more whitespace characters.
     public static func cells(_ line: String) -> [String] {
@@ -14,7 +15,15 @@ public enum Comparator {
         let e = cells(expected)
         let a = cells(actual)
         guard e.count == a.count else { return false }
-        return zip(e, a).allSatisfy { $0 == "*" || $0 == $1 }
+        return zip(e, a).allSatisfy(cellMatches)
+    }
+
+    /// `*` matches any cell; `<field>=*` matches that field with any non-empty value.
+    static func cellMatches(expected: String, actual: String) -> Bool {
+        if expected == "*" || expected == actual { return true }
+        guard expected.hasSuffix("=*") else { return false }
+        let field = expected.dropLast()  // "<field>="
+        return actual.hasPrefix(field) && actual.count > field.count
     }
 
     public static func matches(expected: [String], actual: [String]) -> Bool {

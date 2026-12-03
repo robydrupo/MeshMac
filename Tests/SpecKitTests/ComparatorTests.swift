@@ -20,7 +20,13 @@ import Testing
         #expect(!Comparator.lineMatches(expected: "key  *", actual: "key"))
     }
 
-    @Test func lineCountMustMatch() {
+    @Test func fieldWildcardMatchesAnyValueOfThatField() {
+        #expect(Comparator.lineMatches(expected: "set_channel  secret=*", actual: "set_channel  secret=0f9e8d"))
+        #expect(!Comparator.lineMatches(expected: "set_channel  secret=*", actual: "set_channel  key=0f9e8d"))
+        #expect(!Comparator.lineMatches(expected: "set_channel  secret=*", actual: "set_channel  secret="))
+    }
+
+        @Test func lineCountMustMatch() {
         #expect(!Comparator.matches(expected: [], actual: ["Disconnected"]))
         #expect(Comparator.matches(expected: [], actual: []))
     }
