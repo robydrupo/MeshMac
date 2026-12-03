@@ -22,6 +22,19 @@ WHEN radio visible MeshCore-Base
 THEN status
   Connected to MeshCore-Base
 
+SCENARIO A failed reconnection is tried again
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  fails the first reconnection
+GIVEN app connected
+WHEN radio disconnects
+WHEN radio visible MeshCore-Base
+THEN status
+  Reconnecting to MeshCore-Base…
+WHEN time passes 10 s
+THEN status
+  Connected to MeshCore-Base
+
 SCENARIO A user-initiated disconnection does not reconnect
 GIVEN radio
   device name=MeshCore-Base key=a1b2c3
