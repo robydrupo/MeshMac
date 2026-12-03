@@ -7,10 +7,14 @@ written in Swift and SwiftUI.
 > (companion protocol 14). Other companion radios on the same firmware should work but have not been tested.
 > Not affiliated with the MeshCore project.
 
+**How to use it:** [`docs/user-guide.md`](docs/user-guide.md), a short task-by-task guide.
+
 ## What it does
 
 **Messaging**
 - Public and private channels (every channel slot on the radio), direct messages, unread counts in the sidebar and Dock.
+- **Add channels** the Mac way (⇧⌘N): join a hashtag channel, join a private one with its key, or create one.
+- **Reactions** (compatible with other MeshCore apps) and a length counter so messages are never cut.
 - Replies and `@[name]` mentions with autocomplete; messages that mention you are highlighted.
 - Per-message details: time, hops, SNR and the repeater it came through; click to see the **whole path on a map**.
 - For messages you send: **"repeated by …"**, the repeaters that passed your message on, recognised by its encrypted
@@ -22,7 +26,9 @@ written in Swift and SwiftUI.
   — with Discover — the ones that hear you, airtime against the EU 10% duty cycle, farthest nodes, activity.
   A **Live** mode refreshes every 3 seconds to find a better spot for the radio.
 - **Packets:** every packet the radio hears, decoded (type, route, region scope, path, copies).
-- **Node details** with a map, route, ID collisions; **ping** a repeater (a trace along the route and back).
+- **Node details** with a map, route, ID collisions; **ping** a repeater or the route a message came through, drawn
+  hop by hop with each link's SNR; **find the weak link** when a ping gets no answer.
+- **Mesh map** of every node with a known position: icon by type, colour by how it was heard.
 - **Adverts:** zero-hop or flood; for a flood advert, which repeaters passed it on.
 - **Settings** (⌘,) with suggestions from the firmware, the EU rules and what your radio hears: transmit power,
   airtime limit, auto-add rules, location sharing, path hash size, default region (flood scope).

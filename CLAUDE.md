@@ -90,6 +90,14 @@ We follow https://martinfowler.com/articles/tests-as-data.html. **Read `Specs/RE
 4. RadioTwin → turn scenarios 01…05 green one at a time.
 5. SwiftUI UI on top of the already-tested Store.
 
+## User guide (keep it current)
+- `docs/user-guide.md` is the user documentation: short, task-by-task ("To… / Do this" tables), low cognitive load.
+- **Every change a user can see** (new feature, renamed button or menu, new shortcut, changed behaviour, new
+  transmission) updates the guide **in the same commit** as the code. A feature is not done until the guide says how to
+  use it. Also update the README's "What it does" list when a feature is new.
+- Check the guide against the code (labels, shortcuts, defaults), not from memory. Fictional names only (Rocca, Colle).
+- If something transmits, add it to the guide's "What sends something over the air" table.
+
 ## Way of working
 - Before writing code for a step, propose a short plan and wait for confirmation.
 - Small commits, one topic per commit; changes to `Specs/` in separate commits.

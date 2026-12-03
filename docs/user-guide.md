@@ -1,0 +1,159 @@
+# MeshMac user guide
+
+Short answers to "how do I…?". Each section stands on its own: jump to what you need.
+
+---
+
+## 1. Get started
+
+1. Build and install: `scripts/make-app.sh --install` (see the [README](../README.md#build-and-run)).
+2. **Disconnect the phone app** from the radio. The radio accepts one Bluetooth client at a time.
+3. Open MeshMac → **Scan for radios** → **Connect**.
+4. The first time, macOS asks for Bluetooth permission and the radio's **PIN** (default `123456`, or the one on its
+   screen).
+
+MeshMac reconnects to the same radio by itself next time, and after a Bluetooth drop (it retries every 10 s).
+
+---
+
+## 2. The window
+
+| Where | What |
+|---|---|
+| **Sidebar** | Your radio (top), **Channels**, **Contacts**, **Neighbours** (heard directly), **Add Channel** (bottom). |
+| **Middle** | The chat you picked. For a repeater or room server: its details instead. |
+| **Toolbar** | **Advert**, **Signal**, **Map**, **Packets and frames**. |
+
+---
+
+## 3. Chat
+
+| To… | Do this |
+|---|---|
+| Send | Type, press **Return**. |
+| Reply | Hover a message → **Reply**. It adds `@[name]`. |
+| Mention someone | Type `@` and pick a name. Messages that mention you are **yellow**. |
+| React | Hover a message → 🙂 → pick an emoji. Others see it as a reaction in MeshCore apps that support it. |
+| See how a message travelled | Click the grey line under it (`via … · hops · SNR`): the path, with a map. |
+
+**Length:** messages are limited to 160 bytes (emoji count more). A counter appears near the limit; **Send** is off
+when it is too long.
+
+**Your message's status:**
+- **sending** — on its way to the radio.
+- **sent** — the radio transmitted it.
+- **delivered** — (direct messages) the other radio confirmed it.
+- **repeated by …** — (channels) these repeaters passed it on.
+- **not confirmed** — Bluetooth dropped while sending: it may or may not have gone out.
+
+---
+
+## 4. Channels
+
+| To… | Do this |
+|---|---|
+| Join a public topic channel | **Add Channel** (⇧⌘N) → **Hashtag** → type a name, e.g. `#hiking`. Anyone with the same name is in. |
+| Join a private channel | **Add Channel** → **Join Private** → name + the 32-character key someone gave you. |
+| Create a private channel | **Add Channel** → **New Private** → name. Copy the key it shows and share it. |
+| Share a channel | Right-click it → **Copy Channel Key** (private) or **Copy Channel Name** (hashtag). |
+| Remove a channel | Right-click it → **Remove Channel…**. |
+
+Adding or removing a channel only changes your radio's list: nothing is transmitted.
+
+---
+
+## 5. Your radio and the mesh
+
+| To… | Do this |
+|---|---|
+| Let nearby radios know you exist | **Advert** → **Zero-hop** (⇧⌘A). Only radios that hear you directly. |
+| Let the whole mesh know you exist | **Advert** → **Flood…**. Asks first: it uses everyone's airtime. |
+| Check signal, noise and airtime | **Signal** (⇧⌘S). |
+| Find a better spot for the radio | **Signal** → **Live** on, then move the radio. Listening only. |
+| See who hears *you* | **Signal** → **Discover who hears me…** (one short transmission). |
+| See nodes on a map | **Map** (⇧⌘M). Icon = type, colour = how it was heard (legend bottom-left). |
+| See every packet heard | **Packets and frames** → **Packets**. **Frames** = the raw Bluetooth traffic. |
+
+---
+
+## 6. Repeaters: ping and trace
+
+Click a repeater in the sidebar (or on the map) to see its details.
+
+| To… | Do this |
+|---|---|
+| Test the route to a repeater | **Ping…** → **Send ping**. |
+| Test the route a message came through | Click the grey line under the message → **Ping This Route…**. |
+| Find where a ping got lost | After **No answer** → **Find the Weak Link…**. |
+| Compare before and after a change | Ping again: **Recent pings** lists the last 5. |
+
+**Reading the route drawing:**
+
+```
+ →   Me ━━━━ Rocca ━━━━ Colle        top lane: the way out
+ ←   Me ━━━━ Rocca ━━━━ Colle        bottom lane: the way back
+```
+
+- **Green** = good, **orange** = getting weak, **red** = at the limit. The number is the SNR.
+- **⚠** = the weakest link.
+- **Dashed** = not known yet. The moving dot is only an estimate.
+- **✕** = no answer and nobody reported this link.
+
+Only repeaters and room servers pass a ping on: companions can't be pinged.
+
+---
+
+## 7. Settings (⌘,)
+
+Radio, contacts, privacy and advanced settings, with suggestions from what your radio hears.
+Nothing changes until you press **Apply…** and confirm. MeshMac then reads the setting back from the radio.
+
+---
+
+## 8. History and privacy
+
+- **Kept for 30 days**, encrypted on this Mac: direct messages and your own channel messages.
+- **Other people's channel messages** stay in memory only and disappear when you quit, unless you turn on
+  **History** → **Keep history of this channel** for that channel (shown with ⏱).
+- **History** → **Delete history of this chat…** or **Delete all history…** to erase.
+- The encryption key is in your Keychain, for this Mac only. Nodes, keys, positions and packets are never saved.
+
+---
+
+## 9. What sends something over the air
+
+The mesh is shared: MeshMac transmits only when you do one of these.
+
+| Action | Asks first? |
+|---|---|
+| Send a message or reaction | — |
+| Zero-hop advert | — |
+| Flood advert | yes |
+| Discover who hears me | yes |
+| Ping / Ping This Route / Find the Weak Link | yes (shows how many transmissions) |
+
+Everything else (scanning, Signal, Live, Map, Packets, channels, settings) only listens or talks to your own radio.
+
+---
+
+## 10. Troubleshooting
+
+| Problem | Try |
+|---|---|
+| The radio isn't found | Disconnect the phone app; make sure the radio runs the **BLE companion** firmware. |
+| Connection drops | Wait: MeshMac retries every 10 s. Or Radio menu → **Connect**. |
+| macOS asks for your Keychain password | It protects the history key. A rebuild with a different signature makes macOS ask again: see the [README](../README.md#build-and-run). |
+| A message says "not confirmed" | Check the chat on another device before sending it again. |
+| Ping says "No answer" | Use **Find the Weak Link…**, or try a repeater closer to you. |
+
+---
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| ⇧⌘N | Add Channel |
+| ⇧⌘A | Send zero-hop advert |
+| ⇧⌘S | Signal window |
+| ⇧⌘M | Mesh Map |
+| ⌘, | Settings |
