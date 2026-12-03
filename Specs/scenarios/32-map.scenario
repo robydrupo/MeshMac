@@ -1,6 +1,8 @@
 # Mesh map: every node with a known position (from its advert or the radio's contact list), with how it was heard:
 # `direct` (0 hops), `<n> hops` (fewest seen since connecting) or `not heard since connecting`, and when it was last
-# heard. Nodes without a position are counted. Filters: heard directly, all heard, everything (default).
+# heard. Hops come from its adverts and messages, from discovery answers (direct), and from paths: the last
+# repeater on a flood path is heard directly, the one before it 1 hop away, and so on; a path ID that matches
+# several contacts is not used. Nodes without a position are counted. Filters: heard directly, all heard, everything (default).
 # Memory only, like everything about other nodes.
 # Lines are sorted by name; positions with 4 decimals; the count of nodes without a position comes last.
 
@@ -46,3 +48,35 @@ WHEN radio advert Colle type=repeater path=3 lat=45.2000 lon=7.7000
 WHEN user filters the map to heard directly
 THEN map
   Rocca  repeater  45.1000,7.6000  direct  heard just now
+
+SCENARIO A repeater that answered a discovery is heard directly
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0 lat=45.1000 lon=7.6000 heard=2h
+GIVEN app connected
+WHEN user discovers nearby repeaters
+WHEN radio discovery answer from=Rocca heard-me=6.0 snr=7.5
+THEN map
+  Rocca  repeater  45.1000,7.6000  direct  heard 2 h ago
+
+SCENARIO Repeaters passing packets on show how far they are
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0 lat=45.1000 lon=7.6000 heard=2h
+  contact Colle type=repeater path=1 lat=45.2000 lon=7.7000 heard=2h
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca
+THEN map
+  Colle  repeater  45.2000,7.7000  1 hop  heard 2 h ago
+  Rocca  repeater  45.1000,7.6000  direct  heard 2 h ago
+
+SCENARIO A path ID shared by two repeaters colours neither
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0 key=aa11 lat=45.1000 lon=7.6000 heard=2h
+  contact Rocchetta type=repeater path=0 key=aa22 lat=45.1500 lon=7.6500 heard=2h
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Rocca
+THEN map
+  Rocca  repeater  45.1000,7.6000  not heard since connecting  heard 2 h ago
+  Rocchetta  repeater  45.1500,7.6500  not heard since connecting  heard 2 h ago
