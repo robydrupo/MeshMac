@@ -1,0 +1,30 @@
+# Sending survives a dropped link. A message is in the chat from the moment it is sent, not only once the radio
+# confirms it. If the link drops (or the radio does not answer) after the message reached the radio, the radio may
+# well have transmitted it: the message stays, marked "not confirmed". A copy passed on by a repeater, heard after
+# reconnecting, proves it went out.
+# Not expressible yet: the "sending…" state while the radio has not answered (the runner checks once the app is idle).
+
+SCENARIO A message whose confirmation is lost stays in the chat
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  drops the link after the next message
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello"
+THEN radio receives
+  send_channel  channel=public  "hello"
+THEN chat public channel
+  > hello  [not confirmed: connection lost while sending, it may have gone out]
+
+SCENARIO A message not confirmed but heard repeated says so
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  drops the link after the next message
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello"
+WHEN radio visible MeshCore-Base
+WHEN radio hears my message "hello" via=Rocca
+THEN chat public channel
+  > hello  [repeated by Rocca, not confirmed by my radio]

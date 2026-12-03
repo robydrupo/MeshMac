@@ -32,6 +32,7 @@ GIVEN radio                        # initial state of the radio's digital twin
   contact <name> type=<companion|repeater|room> path=<n> [lat=<..> lon=<..>] [heard=<n>m|h|d] [key=<short hex>] [via=<repeater>[,…]]
                                    # heard = how long ago the radio last heard it (default: just now)
   queued channel message from=<name> "<text>"   # waiting in the radio's queue (public channel)
+  drops the link after the next message         # it receives (and transmits) the next message, then the link drops before its answer
   settings [airtime=<factor>] [share-location=yes|no] [max-contacts=<n>] [region=<name>]   # defaults 1.0, no, 350, none
   packets received=<n> errors=<n>  # the radio's packet counters since boot (each packet heard adds one received)
   airtime tx=<s> rx=<s> [noise=<dBm>]   # the radio's airtime counters since boot (seconds); noise floor (default -118)
