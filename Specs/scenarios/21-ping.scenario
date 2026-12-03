@@ -4,8 +4,15 @@
 # servers with repeat on) pass it on, so companions cannot be pinged. Route: a direct neighbour as [it]; further
 # away, the known route out, the target, and the route back. The radio gives a timeout in its SENT reply.
 # This transmits (2 packets for a direct neighbour, one more per hop): the app asks for confirmation every time.
-# Lines: "<name> answered  round trip <s> s" then "<from> → <to>  SNR <x>" per hop; or "waiting for <name>",
-# "no answer from <name>", "<name> can't be pinged: …".
+# A message's path can be pinged too: the repeaters it came through, from the one I heard to the one nearest the
+# sender, and back the same way (the sender itself is not on it: companions do not pass a ping on). The ping uses
+# the IDs in the path, so a shared ID ("A or B?") or an unknown one ("?<hex>") still works.
+# Lines: "<name> answered  round trip <s> s" then "<from> → <to>  SNR <x>  [weakest]" per hop (weakest = the
+# lowest SNR, marked only when the ping went through more than one repeater; the first one on a tie);
+# or "waiting for <name>", "no answer from <name>  lost on the way out or back: the radio can't tell where",
+# "<name> can't be pinged: …", "can't ping this route: …".
+# Ping history: the last 5 finished pings, newest first: "<name>  answered  lowest SNR <x>" or "<name>  no answer".
+# Memory only.
 
 SCENARIO Pinging a direct neighbour sends one trace through it
 GIVEN radio
@@ -49,7 +56,7 @@ THEN ping
   Rocca → Monte  SNR -1.0
   Monte → Rocca  SNR -2.5
   Rocca → Colle  SNR 5.0
-  Colle → me  SNR -8.0
+  Colle → me  SNR -8.0  weakest
 
 SCENARIO No answer by the radio's timeout
 GIVEN radio
@@ -59,7 +66,7 @@ GIVEN app connected
 WHEN user pings Rocca
 WHEN time passes 1 min
 THEN ping
-  no answer from Rocca
+  no answer from Rocca  lost on the way out or back: the radio can't tell where
 
 SCENARIO Companions can't be pinged
 GIVEN radio
@@ -70,3 +77,111 @@ WHEN user pings Giulia
 THEN radio receives
 THEN ping
   Giulia can't be pinged: only repeaters and room servers pass a ping on
+
+SCENARIO The weakest link is not marked for a direct neighbour
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user pings Rocca
+WHEN radio ping answer snr=-6.5,-8.0
+THEN ping
+  Rocca answered  round trip 0.0 s
+  me → Rocca  SNR -6.5
+  Rocca → me  SNR -8.0
+
+SCENARIO A channel message's path is pinged from the repeater I heard outward and back
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca
+WHEN user pings path of last message public channel
+THEN radio receives
+  send_trace  via Rocca, Colle, Rocca
+THEN ping
+  waiting for Colle
+
+SCENARIO The answer for a message's path marks the weakest link
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca
+WHEN user pings path of last message public channel
+WHEN radio ping answer snr=6.0,-7.5,-7.0,5.5
+THEN ping
+  Colle answered  round trip 0.0 s
+  me → Rocca  SNR 6.0
+  Rocca → Colle  SNR -7.5  weakest
+  Colle → Rocca  SNR -7.0
+  Rocca → me  SNR 5.5
+
+SCENARIO Shared and unknown IDs on a message's path can still be pinged
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0 key=5a
+  contact Ripa type=repeater path=0 key=5a
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Faro,Rocca
+WHEN user pings path of last message public channel
+WHEN radio ping answer snr=4.0,-2.0,-3.0,3.5
+THEN ping
+  ?b5 answered  round trip 0.0 s
+  me → Ripa or Rocca?  SNR 4.0
+  Ripa or Rocca? → ?b5  SNR -2.0
+  ?b5 → Ripa or Rocca?  SNR -3.0  weakest
+  Ripa or Rocca? → me  SNR 3.5
+
+SCENARIO A message heard straight from the sender has no route to ping
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao"
+WHEN user pings path of last message public channel
+THEN radio receives
+THEN ping
+  can't ping this route: the message came straight from the sender, through no repeater
+
+SCENARIO Earlier pings stay listed to compare, newest first
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=0
+GIVEN app connected
+WHEN user pings Rocca
+WHEN radio ping answer snr=-6.5,-8.0
+WHEN user pings Colle
+WHEN time passes 1 min
+WHEN user pings Rocca
+WHEN radio ping answer snr=-2.0,-1.5
+THEN ping history
+  Rocca  answered  lowest SNR -2.0
+  Colle  no answer
+  Rocca  answered  lowest SNR -8.0
+
+SCENARIO Ping history keeps the last 5
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user pings Rocca
+WHEN radio ping answer snr=-1.0,-1.0
+WHEN user pings Rocca
+WHEN radio ping answer snr=-2.0,-2.0
+WHEN user pings Rocca
+WHEN radio ping answer snr=-3.0,-3.0
+WHEN user pings Rocca
+WHEN radio ping answer snr=-4.0,-4.0
+WHEN user pings Rocca
+WHEN radio ping answer snr=-5.0,-5.0
+WHEN user pings Rocca
+WHEN radio ping answer snr=-6.0,-6.0
+THEN ping history
+  Rocca  answered  lowest SNR -6.0
+  Rocca  answered  lowest SNR -5.0
+  Rocca  answered  lowest SNR -4.0
+  Rocca  answered  lowest SNR -3.0
+  Rocca  answered  lowest SNR -2.0
