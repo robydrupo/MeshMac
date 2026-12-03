@@ -34,6 +34,11 @@ struct RadioCommands: Commands {
     @AppStorage("lastDevice") private var lastDevice = ""
 
     var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Add Channel…") { AppUI.shared.addingChannel = true }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(!store.connection.isConnected)
+        }
         CommandMenu("Radio") {
             if store.connection == .disconnected {
                 Button(lastDevice.isEmpty ? "Connect" : "Connect to \(lastDevice)") { store.connect(to: lastDevice) }

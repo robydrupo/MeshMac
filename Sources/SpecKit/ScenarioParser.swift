@@ -181,12 +181,14 @@ private struct Parser {
         case "packets":
             current!.radio!.packets = try packetCounters(tokens.dropFirst(), line: line)
         case "settings":
-            let kv = try keyValues(tokens.dropFirst(), allowed: ["airtime", "share-location", "max-contacts", "region"], line: line)
+            let kv = try keyValues(tokens.dropFirst(), allowed: ["airtime", "share-location", "max-contacts", "max-channels", "region"], line: line)
             if let share = kv["share-location"], share != "yes", share != "no" { throw error(line, "share-location must be yes or no") }
             current!.radio!.settings = SettingsSetup(
                 airtimeFactor: try kv["airtime"].map { try double($0, line: line) },
                 shareLocation: kv["share-location"].map { $0 == "yes" },
                 maxContacts: try kv["max-contacts"].map { try int($0, line: line) }, region: kv["region"])
+            let maxChannels = try kv["max-channels"].map { try int($0, line: line) }
+            current!.radio!.settings?.maxChannels = maxChannels
         case "channel":
             guard tokens.count == 3, let slot = Int(tokens[1].text), slot > 0, !tokens[2].isQuoted else {
                 throw error(line, "expected channel <slot 1…> <name>: \(text)")
@@ -243,6 +245,14 @@ private struct Parser {
         }
         if let name = suffix(text, after: "picks ") { return .picks(name) }
         if text == "sends the draft" { return .sendsDraft }
+        if let args = suffix(text, after: "adds channel ") {
+            let parts = args.split(separator: " ").map(String.init)
+            if parts.count == 2, let key = suffix(parts[1], after: "key=") { return .addsChannel(name: parts[0], key: key) }
+            guard parts.count == 1 else { throw error(line, "expected adds channel #<name> or <name> key=<hex>: \(text)") }
+            return .addsChannel(name: parts[0], key: nil)
+        }
+        if let name = suffix(text, after: "creates channel ") { return .createsChannel(name) }
+        if let name = suffix(text, after: "removes channel ") { return .removesChannel(name) }
         if let filter = suffix(text, after: "filters the map to ") {
             guard ["heard directly", "all heard", "everything"].contains(filter) else {
                 throw error(line, "map filter must be heard directly, all heard or everything: \(filter)")

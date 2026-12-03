@@ -13,6 +13,12 @@ public enum ChannelCrypto {
     /// The well-known Public channel key (spec "companion protocol"; firmware MyMesh.cpp:114).
     public static let publicKey = Data(base64Encoded: "izOH6cXN6mrJ5e26oRXNcg==")!
 
+    /// A hashtag channel's key: the first 16 bytes of SHA-256 of its name, "#" included, so everyone typing the
+    /// same name shares the channel (MeshCore One ChannelService.swift:162-170, JoinHashtagChannelView.swift:155).
+    public static func hashtagSecret(_ name: String) -> Data {
+        Data(SHA256.hash(data: Data(name.utf8)).prefix(16))
+    }
+
     public static func channelHash(_ secret: Data) -> UInt8 {
         Array(SHA256.hash(data: secret))[0]
     }

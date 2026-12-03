@@ -69,6 +69,9 @@ public final class TwinWorld: SpecWorld {
         case .pings(let name): store.ping(name)
         case .repliesTo(let name): store.reply(to: name)
         case .reactsTo(let sender, let text, let emoji): store.react(to: sender, text: text, emoji: emoji)
+        case .addsChannel(let name, let key): store.addChannel(name, key: key)
+        case .createsChannel(let name): store.createChannel(name)
+        case .removesChannel(let name): store.removeChannel(name)
         case .filtersMap(let filter):
             store.mapFilter = switch filter {
             case "heard directly": .heardDirectly

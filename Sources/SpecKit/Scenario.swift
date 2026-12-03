@@ -78,6 +78,8 @@ public struct SettingsSetup: Sendable, Equatable {
     public var airtimeFactor: Double?
     public var shareLocation: Bool?
     public var maxContacts: Int?
+    /// `max-channels=<n>`: channel slots on the radio (default 40).
+    public var maxChannels: Int?
     /// Default region (flood scope) name; nil = none.
     public var region: String?
     public init(airtimeFactor: Double? = nil, shareLocation: Bool? = nil, maxContacts: Int? = nil, region: String? = nil) {
@@ -254,6 +256,12 @@ public enum UserAction: Sendable, Equatable {
     case types(String)
     case picks(String)
     case sendsDraft
+    /// `adds channel #<name>` or `adds channel <name> key=<hex>`
+    case addsChannel(name: String, key: String?)
+    /// `creates channel <name>`
+    case createsChannel(String)
+    /// `removes channel <name>`
+    case removesChannel(String)
     /// `filters the map to heard directly|all heard|everything`
     case filtersMap(String)
     /// `restarts the app`: reload the stored history and reconnect to the last radio.

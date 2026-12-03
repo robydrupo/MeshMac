@@ -22,6 +22,8 @@ public enum FrameMeaning {
             return "send_advert  \(mode == .flood ? "flood" : "zero-hop")"
         case .getChannel(let index):
             return "get_channel  index=\(index)"
+        case .setChannel(let index, let name, let secret):
+            return "set_channel  index=\(index)  name=\(quoted(name))  secret=\(hex(secret))"
         case .getDeviceTime:
             return "get_device_time"
         case .getTuningParams: return "get_tuning_params"

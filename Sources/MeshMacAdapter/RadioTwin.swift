@@ -158,7 +158,7 @@ public final class RadioTwin: @unchecked Sendable {
                 frequencyKHz: UInt32(((device.frequencyMHz ?? 869.618) * 1000).rounded()), bandwidthHz: 62_500, spreadingFactor: 8, codingRate: 8, name: device.name)))]
         case .deviceQuery:
             return [.response(.deviceInfo(DeviceInfoFrame(
-                firmwareVersion: UInt8(firmwareVersion), maxContactsHalf: UInt8((settings.maxContacts ?? 350) / 2), maxChannels: Self.maxChannels, blePin: 123_456,
+                firmwareVersion: UInt8(firmwareVersion), maxContactsHalf: UInt8((settings.maxContacts ?? 350) / 2), maxChannels: maxChannels, blePin: 123_456,
                 buildDate: "15-Oct-2026", model: device.model ?? "RadioTwin", version: "v1.18.0", clientRepeat: firmwareVersion >= 9 ? 0 : nil, pathHashMode: firmwareVersion >= 10 ? pathHashMode : nil)))]
         case .getContacts(let since):
             let selected = contacts.filter { $0.lastModified > (since ?? 0) }
@@ -188,9 +188,14 @@ public final class RadioTwin: @unchecked Sendable {
             return [.response(.ok(value: nil))]
         case .getChannel(let index):
             // Out of range: ERR_CODE_NOT_FOUND; empty slot: empty name and key (MyMesh.cpp:1752-1764).
-            guard index < Self.maxChannels else { return [.response(.error(code: 2))] }
+            guard index < maxChannels else { return [.response(.error(code: 2))] }
             let slot = channels[Int(index)] ?? ("", Data(repeating: 0, count: 16))
             return [.response(.channelInfo(index: index, name: slot.name, secret: slot.secret))]
+        case .setChannel(let index, let name, let secret):
+            // Saved; out of range: ERR_CODE_NOT_FOUND (MyMesh.cpp:1775-1779, BaseChatMesh.cpp:933-946).
+            guard index < maxChannels else { return [.response(.error(code: 2))] }
+            channels[Int(index)] = name.isEmpty ? nil : (name, secret)
+            return [.response(.ok(value: nil))]
         case .getDeviceTime:
             return [.response(.currentTime(clock.seconds))]
         case .getTuningParams:
@@ -417,6 +422,8 @@ public final class RadioTwin: @unchecked Sendable {
             return "send_advert  \(mode == .flood ? "flood" : "zero-hop")"
         case .getChannel(let index):
             return "get_channel  index=\(index)"
+        case .setChannel(let index, let name, let secret):
+            return "set_channel  index=\(index)  name=\"\(name)\"  secret=\(secret.map { String(format: "%02x", $0) }.joined())"
         case .getDeviceTime:
             return "get_device_time"
         case .getTuningParams: return "get_tuning_params"
@@ -453,6 +460,7 @@ public final class RadioTwin: @unchecked Sendable {
     }
 
     private var firmwareVersion: Int { device.firmware ?? 14 }
+    private var maxChannels: UInt8 { UInt8(settings.maxChannels ?? Int(Self.maxChannels)) }
 
     /// Protocol version each command first appeared in (companion release history; see Capabilities).
     static func requiredVersion(_ command: Command) -> Int {

@@ -24,6 +24,19 @@ struct SidebarView: View {
                               systemImage: channel.index == 0 ? "globe" : channel.name.hasPrefix("#") ? "number" : "lock")
                             .badge(store.unread[.channel(channel.index)] ?? 0)
                             .tag(ChatID.channel(channel.index))
+                            .contextMenu {
+                                if channel.index != 0, !channel.name.hasPrefix("#"), let key = store.channelKeyText(channel.index) {
+                                    Button("Copy Channel Key") { ChannelActions.copy(key) }
+                                        .help("Share it with people you want in this channel")
+                                }
+                                if channel.name.hasPrefix("#") {
+                                    Button("Copy Channel Name") { ChannelActions.copy(channel.name) }
+                                }
+                                if channel.index != 0 {
+                                    Divider()
+                                    Button("Remove Channel…", role: .destructive) { ChannelActions.confirmRemove(store, channel) }
+                                }
+                            }
                     }
                 }
                 Section("Contacts") {
@@ -69,6 +82,19 @@ struct SidebarView: View {
                 }
             }
             .listStyle(.sidebar)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Like Reminders' "Add List": the way to add to the sidebar.
+                HStack {
+                    Button { AppUI.shared.addingChannel = true } label: {
+                        Label("Add Channel", systemImage: "plus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(!store.connection.isConnected)
+                    .help("Join a hashtag or private channel, or create one (⇧⌘N)")
+                    Spacer()
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {

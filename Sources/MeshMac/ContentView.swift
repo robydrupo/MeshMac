@@ -95,6 +95,9 @@ struct ContentView: View {
                 .help("Show every packet heard (decoded) and every frame exchanged with the radio")
             }
         }
+        .sheet(isPresented: Binding(get: { AppUI.shared.addingChannel }, set: { AppUI.shared.addingChannel = $0 })) {
+            AddChannelSheet(store: store)
+        }
         .task {
             // Periodic work (e.g. reading the radio's airtime counters once a minute).
             while !Task.isCancelled {

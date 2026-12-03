@@ -98,6 +98,8 @@ public enum Command: Sendable, Equatable {
     case sendSelfAdvert(AdvertMode)
     /// 0x1F + channel index (spec "GET_CHANNEL"; MyMesh.cpp:1752).
     case getChannel(index: UInt8)
+    /// SET_CHANNEL: name (32 bytes) and 128-bit key (MyMesh.cpp:1769-1780).
+    case setChannel(index: UInt8, name: String, secret: Data)
     /// 0x05, no arguments (MyMesh.cpp:1281; not on the spec page). Reply: CURR_TIME.
     case getDeviceTime
     /// 0x24 + tag, auth code, flags (bits 0-1: path hash size code, size = 1 << code), path hashes; sent direct along
@@ -135,6 +137,7 @@ public enum Command: Sendable, Equatable {
         case .sendChannelText: "SEND_CHANNEL_TXT_MSG (0x03)"
         case .sendSelfAdvert: "SEND_SELF_ADVERT (0x07)"
         case .getChannel: "GET_CHANNEL (0x1f)"
+        case .setChannel: "SET_CHANNEL (0x20)"
         case .getDeviceTime: "GET_DEVICE_TIME (0x05)"
         case .sendControlData: "SEND_CONTROL_DATA (0x37)"
         case .getStats: "GET_STATS (0x38)"

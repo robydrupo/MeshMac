@@ -42,6 +42,11 @@ public enum FrameCodec {
         case .getChannel(let index):
             w.u8(0x1F)
             w.u8(index)
+        case .setChannel(let index, let name, let secret):
+            w.u8(0x20)
+            w.u8(index)
+            w.fixedString(name, 32)
+            w.padded(secret, 16)
         case .getDeviceTime:
             w.u8(0x05)
         case .sendControlData(let payload):
@@ -130,6 +135,10 @@ public enum FrameCodec {
         case 0x1F:
             try exactly([2], data)
             return .getChannel(index: try r.u8())
+        case 0x20:
+            // A 32-byte key (2 + 32 + 32) is refused by firmware 1.18; only 128-bit keys (MyMesh.cpp:1767-1774).
+            try exactly([2 + 32 + 16], data)
+            return .setChannel(index: try r.u8(), name: try r.fixedString(32), secret: try r.data(16))
         case 0x05:
             try exactly([1], data)
             return .getDeviceTime

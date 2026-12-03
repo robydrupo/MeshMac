@@ -179,6 +179,11 @@ public actor MeshCoreClient {
     }
 
     /// A channel slot's name and key. The key stays in memory: never print or store it.
+    /// Writes a channel slot (the radio saves it). An empty name and a zero key free the slot.
+    public func setChannel(_ index: UInt8, name: String, secret: Data) async throws {
+        try await expectOK(.setChannel(index: index, name: name, secret: secret))
+    }
+
     public func getChannel(_ index: UInt8) async throws -> (name: String, secret: Data) {
         try await single(.getChannel(index: index)) {
             if case .channelInfo(_, let name, let secret) = $0 { (name, secret) } else { nil }
