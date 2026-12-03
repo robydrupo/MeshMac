@@ -64,23 +64,28 @@ struct RouteCanvas: View {
     let waiting: Bool
     let date: Date
 
-    private static let spacing: CGFloat = 96
-    private static let margin: CGFloat = 40
-    private static let height: CGFloat = 116
+    private static let margin: CGFloat = 12
+    private static let height: CGFloat = 124
     private static let (outY, stationY, backY): (CGFloat, CGFloat, CGFloat) = (40, 52, 64)
 
     private var stations: [String] { [links[0].from] + links.prefix(links.count / 2).map(\.to) }
 
+    /// Room per station: enough for the longest name on two lines (roughly), between 90 and 150 points.
+    private var spacing: CGFloat {
+        let longest = stations.map(\.count).max() ?? 0
+        return min(150, max(90, CGFloat(longest) * 3.6 + 16))
+    }
+
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal, showsIndicators: true) {
             Canvas { context, _ in draw(&context) }
-                .frame(width: Self.margin * 2 + Self.spacing * CGFloat(stations.count - 1), height: Self.height)
+                .frame(width: Self.margin * 2 + spacing * CGFloat(stations.count), height: Self.height)
         }
         .accessibilityElement()
         .accessibilityLabel(summary)
     }
 
-    private func x(_ station: Int) -> CGFloat { Self.margin + CGFloat(station) * Self.spacing }
+    private func x(_ station: Int) -> CGFloat { Self.margin + spacing / 2 + CGFloat(station) * spacing }
 
     /// The stations a link joins, and whether it is on the way out.
     private func ends(_ i: Int) -> (a: Int, b: Int, out: Bool) {
@@ -127,7 +132,11 @@ struct RouteCanvas: View {
             let reached = s == 0 || links[s - 1].state.isKnown
             context.fill(Path(ellipseIn: rect), with: .color(reached ? .accentColor : .gray.opacity(0.5)))
             context.stroke(Path(ellipseIn: rect), with: .color(.white), lineWidth: 2)
-            context.draw(Text(s == 0 ? "Me" : name).font(.caption), at: CGPoint(x: x(s), y: Self.stationY + 44))
+            // The name wraps onto two lines within its station's width (then ends with "…").
+            let label = context.resolve(Text(s == 0 ? "Me" : name).font(.caption))
+            let box = CGRect(x: x(s) - spacing / 2 + 4, y: Self.stationY + 32, width: spacing - 8, height: 32)
+            let size = label.measure(in: box.size)
+            context.draw(label, in: CGRect(x: x(s) - size.width / 2, y: box.minY, width: size.width, height: min(size.height, box.height)))
         }
     }
 
