@@ -261,7 +261,7 @@ struct MessageRow: View {
                             }
                             .buttonStyle(.plain)
                             .help("Show the path on a map")
-                            .popover(isPresented: $showPath) { PathPanel(view: path) }
+                            .popover(isPresented: $showPath) { PathPanel(view: path, store: store, message: message) }
                         } else {
                             Text(details)
                         }

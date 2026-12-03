@@ -301,19 +301,29 @@ public struct SpotFinderReport: Sendable, Equatable {
 /// The state of the last ping.
 public enum PingStatus: Sendable, Equatable {
     case cannotPing(String)
+    /// A message's path that can't be pinged, and why.
+    case cannotPingRoute(String)
     case waiting(String)
     case noAnswer(String)
-    /// Round trip in seconds; one line per hop: from, to, SNR.
-    case answered(String, roundTrip: Double, hops: [(from: String, to: String, snr: Double)])
+    /// Round trip in seconds; one line per hop: from, to, SNR, and whether it is the weakest link (marked only when
+    /// the ping went through more than one repeater).
+    case answered(String, roundTrip: Double, hops: [(from: String, to: String, snr: Double, weakest: Bool)])
 
     public static func == (a: Self, b: Self) -> Bool {
         switch (a, b) {
-        case (.cannotPing(let x), .cannotPing(let y)), (.waiting(let x), .waiting(let y)), (.noAnswer(let x), .noAnswer(let y)): x == y
+        case (.cannotPing(let x), .cannotPing(let y)), (.cannotPingRoute(let x), .cannotPingRoute(let y)),
+             (.waiting(let x), .waiting(let y)), (.noAnswer(let x), .noAnswer(let y)): x == y
         case (.answered(let x, let t, let h), .answered(let y, let u, let k)):
-            x == y && t == u && h.map { "\($0.from)\($0.to)\($0.snr)" } == k.map { "\($0.from)\($0.to)\($0.snr)" }
+            x == y && t == u && h.map { "\($0.from)\($0.to)\($0.snr)\($0.weakest)" } == k.map { "\($0.from)\($0.to)\($0.snr)\($0.weakest)" }
         default: false
         }
     }
+}
+
+/// A finished ping, for comparing: the target and its lowest SNR (nil = no answer).
+public struct PingResult: Sendable, Equatable {
+    public var target: String
+    public var lowestSNR: Double?
 }
 
 /// The noise floor as shown to the user, corrected for a built-in receive amplifier when the board has one.
@@ -1564,7 +1574,10 @@ public final class MeshStore {
 
     // MARK: Ping
 
-    private var ping: (target: String, names: [String], tag: UInt32, sentAt: Date, timeout: TimeInterval?, answer: TraceData?, answeredAt: Date?, refused: Bool)?
+    private var ping: (target: String, names: [String], ids: [Data], tag: UInt32, sentAt: Date, timeout: TimeInterval?, answer: TraceData?, answeredAt: Date?, refusal: PingStatus?)?
+    /// Finished pings before the current one, newest first. Memory only.
+    private var earlierPings: [PingResult] = []
+    public static let pingHistoryLength = 5
 
     /// The trace path to ping `contact`: its route out, itself, and the route back (Mesh.cpp:41-64).
     private func pingPath(_ contact: Contact) -> (ids: [Data], names: [String]) {
@@ -1585,13 +1598,43 @@ public final class MeshStore {
     public func ping(_ name: String) {
         guard let contact = contacts.first(where: { $0.name == name }) else { return }
         guard contact.type == .repeater || contact.type == .room else {
-            ping = (name, [], 0, now(), nil, nil, nil, true)
+            startPing(target: name, names: [], ids: [], refusal: .cannotPing(name))
             return
         }
-        guard connection.isConnected else { return }
         let (ids, names) = pingPath(contact)
-        let tag = UInt32.random(in: 1...UInt32.max)
-        ping = (name, names, tag, now(), nil, nil, nil, false)
+        startPing(target: name, names: names, ids: ids, refusal: nil)
+    }
+
+    /// The route to ping for a message: the repeaters it came through, from the one I heard outward, and back.
+    /// The sender is left out: companions do not pass a ping on. Nil with the reason when there is no route.
+    public func pingRoute(of message: ChatMessage) -> (ids: [Data], names: [String], target: String)? {
+        guard let view = pathView(of: message), let farthest = view.hops.first else { return nil }
+        let out = Array(view.hops.reversed())
+        let route = out + out.dropLast().reversed()
+        return (route.map(\.id), route.map(\.label), farthest.label)
+    }
+
+    /// Pings the path of `message` (see `pingRoute`). Transmits: the UI asks for confirmation first.
+    public func pingPath(of message: ChatMessage) {
+        guard let route = pingRoute(of: message) else {
+            let reason = message.details?.hops == 0
+                ? "the message came straight from the sender, through no repeater"
+                : "its path was not heard"
+            startPing(target: "", names: [], ids: [], refusal: .cannotPingRoute(reason))
+            return
+        }
+        startPing(target: route.target, names: route.names, ids: route.ids, refusal: nil)
+    }
+
+    private func startPing(target: String, names: [String], ids: [Data], refusal: PingStatus?) {
+        if refusal == nil, !connection.isConnected { return }
+        if let finished = currentPingResult(at: now()) {
+            earlierPings.insert(finished, at: 0)
+            earlierPings = Array(earlierPings.prefix(Self.pingHistoryLength - 1))
+        }
+        let tag = refusal == nil ? UInt32.random(in: 1...UInt32.max) : 0
+        ping = (target, names, ids, tag, now(), nil, nil, nil, refusal)
+        guard refusal == nil else { return }
         run { store in
             let timeout = try await store.client.sendTracePath(tag: tag, path: ids.reduce(Data(), +), hashSize: ids.first?.count ?? 1)
             if store.ping?.tag == tag { store.ping?.timeout = TimeInterval(timeout) / 1000 }
@@ -1606,15 +1649,36 @@ public final class MeshStore {
 
     public func pingStatus(at date: Date) -> PingStatus? {
         guard let ping else { return nil }
-        if ping.refused { return .cannotPing(ping.target) }
+        if let refusal = ping.refusal { return refusal }
         if let answer = ping.answer, let at = ping.answeredAt {
             let stops = ["me"] + ping.names + ["me"]
             let snrs = answer.snrs + [answer.finalSNR]
-            let hops = zip(zip(stops, stops.dropFirst()), snrs).map { (from: $0.0, to: $0.1, snr: $1) }
+            let weakest = Set(ping.ids).count > 1 ? snrs.indices.min { snrs[$0] < snrs[$1] } : nil
+            let hops = zip(zip(stops, stops.dropFirst()), snrs).enumerated().map { i, hop in
+                (from: hop.0.0, to: hop.0.1, snr: hop.1, weakest: i == weakest)
+            }
             return .answered(ping.target, roundTrip: at.timeIntervalSince(ping.sentAt), hops: hops)
         }
         if let timeout = ping.timeout, date.timeIntervalSince(ping.sentAt) > timeout { return .noAnswer(ping.target) }
         return .waiting(ping.target)
+    }
+
+    /// True while the last ping waits for its answer (the UI does not start another meanwhile).
+    public func isPingWaiting(at date: Date) -> Bool {
+        if case .waiting = pingStatus(at: date) { true } else { false }
+    }
+
+    /// The last finished pings, newest first (at most `pingHistoryLength`).
+    public func pingHistory(at date: Date) -> [PingResult] {
+        Array(((currentPingResult(at: date).map { [$0] } ?? []) + earlierPings).prefix(Self.pingHistoryLength))
+    }
+
+    private func currentPingResult(at date: Date) -> PingResult? {
+        switch pingStatus(at: date) {
+        case .answered(let name, _, let hops): PingResult(target: name, lowestSNR: hops.map(\.snr).min())
+        case .noAnswer(let name): PingResult(target: name, lowestSNR: nil)
+        default: nil
+        }
     }
 
     // MARK: Spot finder

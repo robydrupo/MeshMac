@@ -67,6 +67,15 @@ public final class TwinWorld: SpecWorld {
         case .restartsApp: try await restart()
         case .opensSpotFinder: store.openSpotFinder()
         case .pings(let name): store.ping(name)
+        case .pingsPathOfLastMessage(let target):
+            let id: ChatID = switch target {
+            case .publicChannel: .publicChannel
+            case .contact(let name): .contact(name)
+            case .channel(let name): try channelChat(name)
+            }
+            if let last = store.chats[id]?.last(where: { if case .incoming = $0.direction { true } else { false } }) {
+                store.pingPath(of: last)
+            }
         case .repliesTo(let name): store.reply(to: name)
         case .reactsTo(let sender, let text, let emoji): store.react(to: sender, text: text, emoji: emoji)
         case .addsChannel(let name, let key): store.addChannel(name, key: key)
@@ -147,6 +156,7 @@ public final class TwinWorld: SpecWorld {
         case .airtime: Printers.airtime(store)
         case .spotFinder: Printers.spotFinder(store)
         case .ping: Printers.ping(store)
+        case .pingHistory: Printers.pingHistory(store)
         case .draft: Printers.draft(store)
         case .roomLeft: Printers.roomLeft(store)
         case .map: Printers.map(store)

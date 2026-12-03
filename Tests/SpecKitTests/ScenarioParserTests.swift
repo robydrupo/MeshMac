@@ -243,6 +243,17 @@ import Testing
     @Test func pingVocabulary() throws {
         let s = try parse("SCENARIO x\nWHEN user pings Rocca\nWHEN radio ping answer snr=-6.5,-8.0\nTHEN ping\n")[0]
         #expect(s.steps.map(\.kind) == [.user(.pings("Rocca")), .radio(.pingAnswer([-6.5, -8.0])), .then(.ping, expected: [])])
+        let p = try parse("""
+            SCENARIO x
+            WHEN user pings path of last message public channel
+            WHEN user pings path of last message channel #ciclismo
+            WHEN user pings path of last message Giulia
+            THEN ping history
+            """)[0]
+        #expect(p.steps.map(\.kind) == [
+            .user(.pingsPathOfLastMessage(.publicChannel)), .user(.pingsPathOfLastMessage(.channel("#ciclismo"))),
+            .user(.pingsPathOfLastMessage(.contact("Giulia"))), .then(.pingHistory, expected: []),
+        ])
     }
 
     @Test func mentionVocabulary() throws {

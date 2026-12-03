@@ -245,6 +245,8 @@ public enum UserAction: Sendable, Equatable {
     case closesSpotFinder
     /// `pings <name>`: a trace along its route and back (confirmed by the user).
     case pings(String)
+    /// `pings path of last message <target>`: a trace along the repeaters that message came through and back.
+    case pingsPathOfLastMessage(ChatTarget)
     case opensRadioSettings
     /// `applies <change>`: a confirmed change of a radio setting.
     case applies(SettingChange)
@@ -361,6 +363,7 @@ public enum Projection: Sendable, Hashable {
     case pathOfPacket(Int)
     case spotFinder
     case ping
+    case pingHistory
     case draft
     case roomLeft
     case map
@@ -407,6 +410,7 @@ extension Projection: CustomStringConvertible {
         case .pathOfPacket(let n): "path of packet \(n)"
         case .spotFinder: "spot finder"
         case .ping: "ping"
+        case .pingHistory: "ping history"
         case .draft: "draft"
         case .roomLeft: "room left"
         case .map: "map"

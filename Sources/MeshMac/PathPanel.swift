@@ -8,6 +8,10 @@ import SwiftUI
 /// guess for a shared ID. Map tiles come from Apple.
 struct PathPanel: View {
     let view: PathView
+    /// When set (a message's path): offers to ping the route.
+    var store: MeshStore?
+    var message: ChatMessage?
+    @State private var confirmPing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -35,9 +39,28 @@ struct PathPanel: View {
                 row("", "me")
             }
             .listStyle(.inset)
+            if let store, let message, let route = store.pingRoute(of: message) {
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Button("Ping This Route…") { confirmPing = true }
+                                .disabled(!store.connection.isConnected || store.isPingWaiting(at: timeline.date))
+                                .help("Sends a trace to \(route.target) and back, collecting the SNR at every hop")
+                            Spacer()
+                            PingStatusText(store: store, target: route.target, date: timeline.date)
+                        }
+                        PingHops(store: store, target: route.target, date: timeline.date)
+                    }
+                }
+                .confirmationDialog("Ping this route?", isPresented: $confirmPing) {
+                    Button("Send ping") { store.pingPath(of: message) }
+                } message: {
+                    Text("Sends a trace me → \((route.names + ["me"]).joined(separator: " → ")): \(route.ids.count + 1) short transmissions on the mesh.")
+                }
+            }
         }
         .padding()
-        .frame(width: 420, height: 600)
+        .frame(width: 420, height: 640)
     }
 
     private func row(_ index: String, _ text: String) -> some View {

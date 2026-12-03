@@ -167,11 +167,18 @@ public enum Printers {
         switch store.pingStatus(at: store.now()) {
         case nil: []
         case .cannotPing(let name): ["\(name) can't be pinged: only repeaters and room servers pass a ping on"]
+        case .cannotPingRoute(let reason): ["can't ping this route: \(reason)"]
         case .waiting(let name): ["waiting for \(name)"]
-        case .noAnswer(let name): ["no answer from \(name)"]
+        case .noAnswer(let name): ["no answer from \(name)  lost on the way out or back: the radio can't tell where"]
         case .answered(let name, let roundTrip, let hops):
             ["\(name) answered  round trip \(String(format: "%.1f", roundTrip)) s"]
-                + hops.map { "\($0.from) → \($0.to)  SNR \(String(format: "%.1f", $0.snr))" }
+                + hops.map { "\($0.from) → \($0.to)  SNR \(String(format: "%.1f", $0.snr))" + ($0.weakest ? "  weakest" : "") }
+        }
+    }
+
+    public static func pingHistory(_ store: MeshStore) -> [String] {
+        store.pingHistory(at: store.now()).map { result in
+            result.lowestSNR.map { "\(result.target)  answered  lowest SNR \(String(format: "%.1f", $0))" } ?? "\(result.target)  no answer"
         }
     }
 
