@@ -192,6 +192,8 @@ private struct Parser {
                 throw error(line, "expected channel <slot 1…> <name>: \(text)")
             }
             current!.radio!.channels.append(ChannelSetup(slot: slot, name: tokens[2].text))
+        case "drops" where text == "drops the link after the next message":
+            current!.radio!.dropsLinkAfterNextMessage = true
         case "queued" where text.hasPrefix("queued channel message "):
             let (from, body) = try fromAndText(String(text.dropFirst("queued channel message ".count)), line: line)
             current!.radio!.queuedChannelMessages.append(QueuedMessage(from: from, text: body))

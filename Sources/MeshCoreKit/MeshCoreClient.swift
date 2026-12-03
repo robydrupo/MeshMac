@@ -25,6 +25,8 @@ public enum ClientError: Error, Sendable, Equatable, CustomStringConvertible {
     case timeout(String)
     case unexpectedReply(String)
     case notConnected
+    /// The link dropped while a command was waiting for its answer: the radio may have acted on it.
+    case connectionLost
     /// The radio's companion protocol is older than MeshMac needs.
     case firmwareTooOld(protocolVersion: Int)
 
@@ -34,6 +36,7 @@ public enum ClientError: Error, Sendable, Equatable, CustomStringConvertible {
         case .timeout(let what): "timed out waiting for the reply to \(what)"
         case .unexpectedReply(let what): "unexpected reply: \(what)"
         case .notConnected: "not connected"
+        case .connectionLost: "connection lost while waiting for the radio"
         case .firmwareTooOld: "this radio's firmware is too old for MeshMac: update to companion firmware \(Capabilities.minimumRelease) or later"
         }
     }
@@ -152,9 +155,14 @@ public actor MeshCoreClient {
     }
 
     /// Returns the expected ack code for delivery confirmation.
+    /// The timestamp the next message would carry (the app's clock, seconds since 1970).
+    public func currentTimestamp() -> UInt32 { clock() }
+
     /// Returns the ack code the radio expects and the timestamp sent with the message.
-    public func sendText(to recipientPrefix: Data, text: String) async throws -> (ack: UInt32, timestamp: UInt32) {
-        let timestamp = clock()
+    public func sendText(
+        to recipientPrefix: Data, text: String, timestamp: UInt32? = nil
+    ) async throws -> (ack: UInt32, timestamp: UInt32) {
+        let timestamp = timestamp ?? clock()
         let command = Command.sendText(type: .plain, attempt: 0, timestamp: timestamp, recipientPrefix: recipientPrefix, text: text)
         let ack: UInt32 = try await single(command) {
             if case .sent(_, let ack, _) = $0 { ack } else { nil }
@@ -164,8 +172,8 @@ public actor MeshCoreClient {
 
     /// Returns the timestamp sent with the message (it is part of the encrypted packet).
     @discardableResult
-    public func sendChannelText(channel: UInt8, text: String) async throws -> UInt32 {
-        let timestamp = clock()
+    public func sendChannelText(channel: UInt8, text: String, timestamp: UInt32? = nil) async throws -> UInt32 {
+        let timestamp = timestamp ?? clock()
         try await expectOK(.sendChannelText(channel: channel, timestamp: timestamp, text: text))
         return timestamp
     }
@@ -358,7 +366,7 @@ public actor MeshCoreClient {
         case .disconnected(let reason):
             if let current = pending {
                 pending = nil
-                current.continuation.resume(throwing: ClientError.notConnected)
+                current.continuation.resume(throwing: ClientError.connectionLost)
             }
             emit(.disconnected(reason: reason))
         case .deviceDiscovered(let name):

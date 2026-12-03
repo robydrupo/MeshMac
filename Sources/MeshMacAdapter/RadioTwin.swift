@@ -28,6 +28,7 @@ public final class RadioTwin: @unchecked Sendable {
     private var contacts: [TwinContact] = []
     private var visible = false
     private var queuedMessages: [Data] = []
+    private var dropsLinkAfterNextMessage = false
     private var acks: [String: UInt32] = [:]
     private var nextAck: UInt32 = 0x1000_0001
     /// Advert timestamps: each `WHEN radio advert` is a new advert.
@@ -62,6 +63,19 @@ public final class RadioTwin: @unchecked Sendable {
     public init(clock: TestClock) { self.clock = clock }
 
     public var deviceName: String { lock.withLock { device.name } }
+
+    /// True once, for the first message sent after `drops the link after the next message`.
+    public func dropsLink(after frame: Data) -> Bool {
+        guard let command = try? FrameCodec.decodeCommand(frame) else { return false }
+        switch command {
+        case .sendText, .sendChannelText:
+            return lock.withLock {
+                defer { dropsLinkAfterNextMessage = false }
+                return dropsLinkAfterNextMessage
+            }
+        default: return false
+        }
+    }
 
     public var isVisible: Bool {
         get { lock.withLock { visible } }
@@ -98,6 +112,7 @@ public final class RadioTwin: @unchecked Sendable {
             for channel in setup.channels {
                 channels[channel.slot] = (channel.name, Self.channelSecret(channel.name))
             }
+            dropsLinkAfterNextMessage = setup.dropsLinkAfterNextMessage
             queuedMessages = setup.queuedChannelMessages.map { channelMessageFrame(from: $0.from, text: $0.text) }
         }
     }

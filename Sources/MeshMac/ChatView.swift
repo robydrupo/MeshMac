@@ -312,6 +312,13 @@ struct MessageRow: View {
             }
         case .delivered: "delivered"
         case .notSent(let reason): "not sent: \(reason)"
+        case .sending: "sending…"
+        case .unconfirmed(let reason):
+            if case .repeatedBy(let labels) = repeats {
+                "repeated by \(labels.joined(separator: ", ")) · not confirmed by my radio"
+            } else {
+                "not confirmed: \(reason)"
+            }
         }
     }
 }

@@ -45,12 +45,18 @@ public struct ChannelSlot: Sendable, Equatable, Identifiable {
 }
 
 public enum DeliveryStatus: Sendable, Equatable {
+    /// Handed to the radio, its answer not in yet.
+    case sending
     case sent
     case delivered
     case notSent(reason: String)
+    /// The radio got it but its answer was lost (link dropped, no answer): it may have gone out.
+    case unconfirmed(reason: String)
 }
 
-public struct ChatMessage: Sendable, Equatable {
+public struct ChatMessage: Sendable, Equatable, Identifiable {
+    /// Identifies the message while it is updated (send result, reactions). Not stored.
+    public var id = UUID()
     public enum Direction: Sendable, Equatable {
         case outgoing(DeliveryStatus)
         case incoming(sender: String)
@@ -492,27 +498,52 @@ public final class MeshStore {
             return
         }
         run { store in
-            switch chat {
-            case .contact(let name):
-                guard let contact = store.contacts.first(where: { $0.name == name }) else { return }
-                let sent = try await store.client.sendText(to: contact.publicKey.prefix(6), text: text)
-                var message = ChatMessage(direction: .outgoing(.sent), text: text, expectedAck: sent.ack)
-                message.sentAt = Date(timeIntervalSince1970: TimeInterval(sent.timestamp))
-                store.append(message, to: chat)
-            case .channel(let index):
-                let timestamp = try await store.client.sendChannelText(channel: index, text: text)
+            // In the chat from the start: if the link drops before the radio answers, the message may still have
+            // gone out, and it must not vanish.
+            let timestamp = await store.client.currentTimestamp()
+            var message = ChatMessage(direction: .outgoing(.sending), text: text)
+            message.sentAt = Date(timeIntervalSince1970: TimeInterval(timestamp))
+            if case .channel(let index) = chat, let secret = store.channelSecrets[index], let name = store.device?.nodeName {
                 // The radio sends "<node name>: <text>" (BaseChatMesh.cpp:523), encrypted with the channel key.
-                var echo: Echo?
-                if let secret = store.channelSecrets[index], let name = store.device?.nodeName {
-                    echo = Echo(
-                        payload: ChannelCrypto.encrypt(secret: secret, timestamp: timestamp, text: "\(name): \(text)"),
-                        sentAt: store.now())
+                message.echo = Echo(
+                    payload: ChannelCrypto.encrypt(secret: secret, timestamp: timestamp, text: "\(name): \(text)"),
+                    sentAt: store.now())
+            }
+            let id = message.id
+            store.append(message, to: chat)
+            do {
+                switch chat {
+                case .contact(let name):
+                    guard let contact = store.contacts.first(where: { $0.name == name }) else {
+                        store.update(id, in: chat) { $0.direction = .outgoing(.notSent(reason: "unknown contact")) }
+                        return
+                    }
+                    let sent = try await store.client.sendText(to: contact.publicKey.prefix(6), text: text, timestamp: timestamp)
+                    store.update(id, in: chat) { $0.direction = .outgoing(.sent); $0.expectedAck = sent.ack }
+                case .channel(let index):
+                    try await store.client.sendChannelText(channel: index, text: text, timestamp: timestamp)
+                    store.update(id, in: chat) { $0.direction = .outgoing(.sent) }
                 }
-                var message = ChatMessage(direction: .outgoing(.sent), text: text, echo: echo)
-                message.sentAt = Date(timeIntervalSince1970: TimeInterval(timestamp))
-                store.append(message, to: chat)
+            } catch ClientError.connectionLost {
+                store.update(id, in: chat) {
+                    $0.direction = .outgoing(.unconfirmed(reason: "connection lost while sending, it may have gone out"))
+                }
+            } catch ClientError.timeout {
+                store.update(id, in: chat) {
+                    $0.direction = .outgoing(.unconfirmed(reason: "the radio did not answer, it may have gone out"))
+                }
+            } catch {
+                store.update(id, in: chat) { $0.direction = .outgoing(.notSent(reason: "\(error)")) }
+                throw error
             }
         }
+    }
+
+    /// Changes one message of a chat, found by id (indices move as messages arrive).
+    private func update(_ id: UUID, in chat: ChatID, _ change: (inout ChatMessage) -> Void) {
+        guard let index = chats[chat]?.firstIndex(where: { $0.id == id }) else { return }
+        change(&chats[chat]![index])
+        saveHistory()
     }
 
     // MARK: Reactions
@@ -930,6 +961,8 @@ public final class MeshStore {
                 switch m.direction {
                 case .incoming(let name): sender = name
                 case .outgoing(.sent): status = "sent"
+                case .outgoing(.sending): status = "not confirmed: the app closed while sending"
+                case .outgoing(.unconfirmed(let reason)): status = "not confirmed: " + reason
                 case .outgoing(.delivered): status = "delivered"
                 case .outgoing(.notSent(let reason)): status = "not sent: " + reason
                 }
@@ -959,6 +992,8 @@ public final class MeshStore {
                 direction = .outgoing(.delivered)
             } else if let status = m.status, status.hasPrefix("not sent: ") {
                 direction = .outgoing(.notSent(reason: String(status.dropFirst(10))))
+            } else if let status = m.status, status.hasPrefix("not confirmed: ") {
+                direction = .outgoing(.unconfirmed(reason: String(status.dropFirst(15))))
             } else {
                 direction = .outgoing(.sent)
             }

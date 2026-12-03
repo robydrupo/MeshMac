@@ -41,6 +41,11 @@ public final class MockTransport: Transport, @unchecked Sendable {
 
     public func send(_ frame: Data) async throws {
         guard lock.withLock({ connected }) else { throw TransportError.notConnected }
+        if twin.dropsLink(after: frame) {
+            _ = twin.receive(frame)  // the radio got it (and transmits it); its answer is lost with the link
+            radioDropped()
+            return
+        }
         for reply in twin.receive(frame) { emit(.frame(reply)) }
     }
 

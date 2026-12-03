@@ -287,6 +287,13 @@ public enum Printers {
                 case .repeatedBy(let labels): "> \(message.text)  [sent, repeated by \(labels.joined(separator: ", "))]"
                 }
             case .outgoing(.delivered): "> \(message.text)  [delivered]"
+            case .outgoing(.sending): "> \(message.text)  [sending…]"
+            case .outgoing(.unconfirmed(let reason)):
+                if case .repeatedBy(let labels) = store.repeatStatus(of: message, at: date) {
+                    "> \(message.text)  [repeated by \(labels.joined(separator: ", ")), not confirmed by my radio]"
+                } else {
+                    "> \(message.text)  [not confirmed: \(reason)]"
+                }
             case .outgoing(.notSent(let reason)): "> \(message.text)  [not sent: \(reason)]"
             case .incoming(let sender): "< \(sender): \(message.text)"
             }

@@ -38,6 +38,8 @@ public struct RadioSetup: Sendable, Equatable {
     public var contacts: [ContactSetup]
     /// `queued channel message from=<name> "<text>"`: waiting in the radio's queue (public channel).
     public var queuedChannelMessages: [QueuedMessage]
+    /// `drops the link after the next message`: it receives the next message, then the link drops before its answer.
+    public var dropsLinkAfterNextMessage = false
     /// `channel <slot> <name>`: channel slots in use besides slot 0 (Public).
     public var channels: [ChannelSetup]
     /// `airtime tx=<s> rx=<s>`: the radio's airtime counters since boot.
