@@ -74,6 +74,7 @@ THEN <projection>                  # expected text, compared line by line
 | `filters the map to` | `heard directly`, `all heard` or `everything` (default) |
 | `reacts to` | `<sender> "<text>" with <emoji>` (on that message in the open chat; `me` for my own messages) |
 | `pings` | `<name>` (a trace along its route and back), or `path of last message <contact>` / `public channel` / `channel <name>` (a trace along the repeaters that message came through and back); the app asks for confirmation first |
+| `finds the weak link` | — (after a ping with no answer: pings shorter pieces of its route; the app asks for confirmation first) |
 | `opens radio settings` | — (reads the radio's settings; nothing is changed) |
 | `applies` | a confirmed change: `airtime limit <p>%`, `location sharing on\|off`, `transmit power <n> dBm`, `auto-add all` or `auto-add <companions,repeaters,rooms,sensors> up to <n> hops`, `path hash size <n> byte(s)`, `default region <name>\|none` |
 | `applies together` | `<change>; <change>; …` (several changes confirmed at once, applied one after another) |
@@ -129,6 +130,7 @@ THEN <projection>                  # expected text, compared line by line
 | `path of last message <contact>` / `public channel` / `channel <name>`, `path of packet <n>` | the repeaters a message (or the n-th packet in `packets`) came through, sender to me: `from <sender>` (when known), `<n>  <label>  [map: <choice>?]  [<lat>, <lon>]`, `me  [<lat>, <lon>]` |
 | `spot finder` | `noise floor  <dBm> dBm  <rating>`, `best repeater  <name>  SNR <x>  margin <m> dB` or `best repeater  none heard`, `repeaters heard  <n> in the last 5 min`, `packets  <n> received  <e> with errors [(<x>%)]` (since opened; share shown when anything was received) |
 | `ping` | `waiting for <name>`, `no answer from <name>  lost on the way out or back: the radio can't tell where`, `<name> can't be pinged: …`, `can't ping this route: …`, or `<name> answered  round trip <s> s` then `<from> → <to>  SNR <x>  [weakest]` per hop (`weakest` on the lowest SNR, the first on a tie, only when the ping went through more than one repeater) |
+| `weak link` | per piece: `<farthest repeater>  waiting \| answered  lowest SNR <x> \| no answer`, then `weak link  between <A> and <B>[, or a one-off loss: every shorter piece answered]`; or `nothing to find: …` |
 | `ping history` | the last 5 finished pings, newest first: `<name>  answered  lowest SNR <x>` or `<name>  no answer` |
 | `map` | nodes with a position, by name: `<name>  <type>  <lat>,<lon>  <direct \| n hops \| not heard since connecting>  heard <age>` (4 decimals; age as in `contacts`), then `<n> heard without a position` if any (nodes heard since connecting that share no position, within the filter) |
 | `room left` | room left in the open chat's message box: `<n> bytes left` (`1 byte left`), or `<n> bytes too many` (`1 byte too many`) |

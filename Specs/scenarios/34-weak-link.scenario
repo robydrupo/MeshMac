@@ -1,0 +1,134 @@
+# Find the weak link: after a ping through two or more repeaters gets no answer, the radio can't say where it was
+# lost (21-ping). The app pings shorter pieces of the same route, each one repeater further out and back the same
+# way: first [R1], then [R1, R2, R1], … It stops at the first piece without an answer: the weak link is between the
+# last repeater that answered (or me) and that one. If every shorter piece answers, the weak link is the last one
+# (out or back), or the loss was a one-off. Piece k puts 2k packets on air; the app asks for confirmation once,
+# with the most it can send. Pieces are not added to the ping history. Memory only.
+# Lines: "<farthest repeater of the piece>  waiting | answered  lowest SNR <x> | no answer", then, when done,
+# "weak link  between <A> and <B>" (A = me for the first link), or "weak link  between <A> and <B>, or a one-off
+# loss: every shorter piece answered"; or "nothing to find: …".
+
+SCENARIO Finding the weak link starts with the first repeater
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Colle type=repeater path=0
+  contact Rocca type=repeater path=1
+  contact Monte type=repeater path=2 via=Colle,Rocca
+GIVEN app connected
+WHEN user pings Monte
+WHEN time passes 1 min
+WHEN user finds the weak link
+THEN radio receives
+  send_trace  via Colle
+THEN weak link
+  Colle  waiting
+
+SCENARIO Each piece that answers is followed by one going a repeater further
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Colle type=repeater path=0
+  contact Rocca type=repeater path=1
+  contact Monte type=repeater path=2 via=Colle,Rocca
+GIVEN app connected
+WHEN user pings Monte
+WHEN time passes 1 min
+WHEN user finds the weak link
+WHEN radio ping answer snr=-3.0,-8.0
+THEN radio receives
+  send_trace  via Colle, Rocca, Colle
+THEN weak link
+  Colle  answered  lowest SNR -8.0
+  Rocca  waiting
+
+SCENARIO The first piece without an answer shows the weak link
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Colle type=repeater path=0
+  contact Rocca type=repeater path=1
+  contact Monte type=repeater path=2 via=Colle,Rocca
+GIVEN app connected
+WHEN user pings Monte
+WHEN time passes 1 min
+WHEN user finds the weak link
+WHEN radio ping answer snr=-3.0,-8.0
+WHEN time passes 1 min
+THEN radio receives
+THEN weak link
+  Colle  answered  lowest SNR -8.0
+  Rocca  no answer
+  weak link  between Colle and Rocca
+
+SCENARIO No answer from the first repeater puts the weak link next to me
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Colle type=repeater path=0
+  contact Rocca type=repeater path=1
+  contact Monte type=repeater path=2 via=Colle,Rocca
+GIVEN app connected
+WHEN user pings Monte
+WHEN time passes 1 min
+WHEN user finds the weak link
+WHEN time passes 1 min
+THEN radio receives
+THEN weak link
+  Colle  no answer
+  weak link  between me and Colle
+
+SCENARIO When every shorter piece answers, the weak link is the last one
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Colle type=repeater path=0
+  contact Rocca type=repeater path=1
+  contact Monte type=repeater path=2 via=Colle,Rocca
+GIVEN app connected
+WHEN user pings Monte
+WHEN time passes 1 min
+WHEN user finds the weak link
+WHEN radio ping answer snr=-3.0,-8.0
+WHEN radio ping answer snr=-3.0,4.5,5.0,-8.0
+THEN radio receives
+THEN weak link
+  Colle  answered  lowest SNR -8.0
+  Rocca  answered  lowest SNR -8.0
+  weak link  between Rocca and Monte, or a one-off loss: every shorter piece answered
+
+SCENARIO A message's route is split the same way, from the repeater I heard
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca
+WHEN user pings path of last message public channel
+WHEN time passes 1 min
+WHEN user finds the weak link
+THEN radio receives
+  send_trace  via Rocca
+THEN weak link
+  Rocca  waiting
+
+SCENARIO A direct neighbour has nothing to split
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user pings Rocca
+WHEN time passes 1 min
+WHEN user finds the weak link
+THEN radio receives
+THEN weak link
+  nothing to find: the ping went through one repeater only, so the weak link is between me and Rocca
+
+SCENARIO Nothing to find after a ping that answered
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Colle type=repeater path=0
+  contact Rocca type=repeater path=1
+  contact Monte type=repeater path=2 via=Colle,Rocca
+GIVEN app connected
+WHEN user pings Monte
+WHEN radio ping answer snr=-3.0,4.5,-1.0,-2.5,5.0,-8.0
+WHEN user finds the weak link
+THEN radio receives
+THEN weak link
+  nothing to find: the last ping answered
