@@ -310,6 +310,8 @@ public enum RadioEvent: Sendable, Equatable {
     case disconnects
     /// `drops the link`: the link drops; the radio stays in reach but is not seen in a scan.
     case dropsLink
+    /// `removes contact <name>`: the radio forgets a contact (e.g. deleted from the phone app).
+    case removesContact(String)
     case advert(AdvertSetup)
     /// `message from=<contact> "<text>" [hops=<n> | route=direct] [snr=<x>]`; `hops` nil and `directRoute`
     /// false = unspecified.
@@ -376,6 +378,7 @@ public enum Projection: Sendable, Hashable {
     case pingHistory
     case weakLink
     case pingProgress
+    case contactsSync
     case draft
     case roomLeft
     case map
@@ -425,6 +428,7 @@ extension Projection: CustomStringConvertible {
         case .pingHistory: "ping history"
         case .weakLink: "weak link"
         case .pingProgress: "ping progress"
+        case .contactsSync: "contacts sync"
         case .draft: "draft"
         case .roomLeft: "room left"
         case .map: "map"

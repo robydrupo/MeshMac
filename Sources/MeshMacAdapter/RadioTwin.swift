@@ -272,6 +272,9 @@ public final class RadioTwin: @unchecked Sendable {
             switch event {
             case .visible, .disconnects, .dropsLink:
                 return []
+            case .removesContact(let name):
+                contacts.removeAll { $0.name == name }
+                return []
             case .advert(let advert):
                 // The firmware logs the raw packet first (Dispatcher.cpp:199), then pushes the advert.
                 let key = contacts.first { $0.name == advert.name }?.publicKey

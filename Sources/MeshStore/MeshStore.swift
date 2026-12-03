@@ -782,9 +782,22 @@ public final class MeshStore {
         run { store in try await store.connectNow(name, reconnecting: true) }
     }
 
+    /// How the last connection loaded the contacts.
+    public enum ContactsSync: String, Sendable {
+        case all = "all contacts"
+        case changes = "changes since the last sync"
+        case allAfterMismatch = "all contacts: the radio's count did not match"
+    }
+    public private(set) var contactsSync: ContactsSync = .all
+
     private func connectNow(_ name: String, reconnecting: Bool = false) async throws {
         do {
-            let radio = try await client.connect(name: name)
+            // Reconnecting to the same radio: ask only for the contacts changed since the last sync. lastmod has
+            // 1-second resolution and the filter is "newer than": ask from one second earlier (MyMesh.cpp:2576).
+            let previousKey = device?.publicKey
+            let changedSince = reconnecting && contactsLastModified > 0 && !contacts.isEmpty
+                ? previousKey.map { (key: Data($0), since: contactsLastModified - 1) } : nil
+            let radio = try await client.connect(name: name, changedSince: changedSince)
             device = DeviceInfo(
                 name: name, nodeName: radio.selfInfo.name, publicKey: Array(radio.selfInfo.publicKey),
                 radio: RadioParameters(radio.selfInfo),
@@ -800,8 +813,23 @@ public final class MeshStore {
             device?.maxContacts = Int(radio.deviceInfo.maxContactsHalf) * 2
             device?.capabilities = Capabilities(protocolVersion: Int(radio.deviceInfo.firmwareVersion))
             applySelfInfo(radio.selfInfo)
-            contacts = radio.contacts.map(Contact.init)
-            contactsLastModified = radio.contactsLastModified
+            if radio.contactsAreChanges {
+                radio.contacts.forEach(upsert)
+                contactsLastModified = max(contactsLastModified, radio.contactsLastModified)
+                contactsSync = .changes
+                if let total = radio.contactsTotal, contacts.count != Int(total) {
+                    // Something was removed meanwhile: only a full list says what.
+                    let all = try await client.contactsSync(since: nil)
+                    contacts = all.contacts.map(Contact.init)
+                    contactsLastModified = all.lastModified
+                    contactsSync = .allAfterMismatch
+                }
+                Diagnostics.app.notice("contacts: \(self.contactsSync.rawValue, privacy: .public), \(radio.contacts.count, privacy: .public) changed")
+            } else {
+                contacts = radio.contacts.map(Contact.init)
+                contactsLastModified = radio.contactsLastModified
+                contactsSync = .all
+            }
             radioClockOffset = TimeInterval(radio.radioTime) - now().timeIntervalSince1970
             try await loadChannels(count: radio.deviceInfo.maxChannels)
             connectedAt = now()

@@ -304,6 +304,7 @@ private struct Parser {
     func parseRadioEvent(_ text: String, line: Int) throws -> RadioEvent {
         if text == "disconnects" { return .disconnects }
         if text == "drops the link" { return .dropsLink }
+        if let name = suffix(text, after: "removes contact ") { return .removesContact(name) }
         if let name = suffix(text, after: "visible ") { return .visible(name) }
         if let message = suffix(text, after: "delivery ack ") { return .deliveryAck(message) }
         if let args = suffix(text, after: "hears my advert ") {
@@ -452,6 +453,7 @@ private struct Parser {
         case "ping history": return .pingHistory
         case "weak link": return .weakLink
         case "ping progress": return .pingProgress
+        case "contacts sync": return .contactsSync
         case "draft": return .draft
         case "room left": return .roomLeft
         case "map": return .map

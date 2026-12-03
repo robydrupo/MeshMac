@@ -16,6 +16,10 @@ public struct ConnectedRadio: Sendable, Equatable {
     public var deviceInfo: DeviceInfoFrame
     public var contacts: [ContactFrame]
     public var contactsLastModified: UInt32
+    /// True when `contacts` are only those changed since the `since` given to `connect`.
+    public var contactsAreChanges = false
+    /// The radio's number of contacts (CONTACTS_START: the total, not the filtered count, MyMesh.cpp:1240-1243).
+    public var contactsTotal: UInt32?
     /// The radio's clock at connection time, seconds since 1970.
     public var radioTime: UInt32
 }
@@ -92,17 +96,19 @@ public actor MeshCoreClient {
 
     /// Connects and runs the startup sequence (spec "connection / startup"). If the startup fails, the link
     /// is closed again, so a new attempt can start from scratch.
-    public func connect(name: String) async throws -> ConnectedRadio {
+    /// - Parameter changedSince: on a reconnection, the radio's key and the time of the last contacts sync: if it is
+    ///   the same radio, only contacts changed since then are loaded.
+    public func connect(name: String, changedSince: (key: Data, since: UInt32)? = nil) async throws -> ConnectedRadio {
         try await transport.connect(name: name)
         do {
-            return try await startup()
+            return try await startup(changedSince: changedSince)
         } catch {
             transport.disconnect()
             throw error
         }
     }
 
-    private func startup() async throws -> ConnectedRadio {
+    private func startup(changedSince: (key: Data, since: UInt32)?) async throws -> ConnectedRadio {
         let selfInfo = try await single(.appStart(appName: "MeshMac")) {
             if case .selfInfo(let info) = $0 { info } else { nil }
         }
@@ -115,28 +121,37 @@ public actor MeshCoreClient {
         let radioTime = try await single(.getDeviceTime) {
             if case .currentTime(let time) = $0 { time } else { nil }
         }
-        let (contacts, lastmod) = try await getContacts(since: nil)
+        let since = changedSince.flatMap { $0.key == selfInfo.publicKey ? $0.since : nil }
+        let sync = try await contactsSync(since: since)
         return ConnectedRadio(
-            selfInfo: selfInfo, deviceInfo: deviceInfo, contacts: contacts, contactsLastModified: lastmod,
-            radioTime: radioTime)
+            selfInfo: selfInfo, deviceInfo: deviceInfo, contacts: sync.contacts, contactsLastModified: sync.lastModified,
+            contactsAreChanges: since != nil, contactsTotal: sync.total, radioTime: radioTime)
     }
 
     public nonisolated func disconnect() { transport.disconnect() }
 
     public func getContacts(since: UInt32?) async throws -> (contacts: [ContactFrame], lastModified: UInt32) {
+        let sync = try await contactsSync(since: since)
+        return (sync.contacts, sync.lastModified)
+    }
+
+    /// GET_CONTACTS: the contacts (all, or changed since `since`), the newest lastmod, and the radio's total.
+    public func contactsSync(since: UInt32?) async throws -> (contacts: [ContactFrame], lastModified: UInt32, total: UInt32?) {
         let replies = try await request(.getContacts(since: since)) {
             if case .endOfContacts = $0 { true } else { false }
         }
         var contacts: [ContactFrame] = []
         var lastmod: UInt32 = since ?? 0
+        var total: UInt32?
         for reply in replies {
             switch reply {
+            case .contactsStart(let count): total = count
             case .contact(let contact): contacts.append(contact)
             case .endOfContacts(let value): lastmod = value
             default: break
             }
         }
-        return (contacts, lastmod)
+        return (contacts, lastmod, total)
     }
 
     /// Fetches every queued message (each one is removed from the radio's queue).
