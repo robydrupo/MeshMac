@@ -24,6 +24,14 @@ public final class BLETransport: NSObject, Transport, @unchecked Sendable {
     private var state: BluetoothState = .unknown
     private var wantsScan = false
     private var discovered: [String: CBPeripheral] = [:]
+    /// Names reported during the current scan: each scan reports every radio again, so a reconnection (which waits
+    /// for its radio to be found) is not stuck behind an earlier sighting.
+    private var announced: Set<String> = []
+    /// Identifies the current connection attempt, so a late timeout or callback for an older one is ignored.
+    private var attempt = 0
+    /// How long to wait for the radio to accept a connection (it may be out of range or connected to the phone).
+    /// The first pairing waits for the PIN dialog, so this is generous.
+    public static let connectTimeout: TimeInterval = 45
     private var targetName: String?
     private var peripheral: CBPeripheral?
     private var rx: CBCharacteristic?
@@ -43,6 +51,8 @@ public final class BLETransport: NSObject, Transport, @unchecked Sendable {
     public func startScan() {
         queue.async {
             self.wantsScan = true
+            self.announced.removeAll()
+            if self.central.isScanning { self.central.stopScan() }  // restart, so radios already seen are reported again
             self.scanIfPossible()
         }
     }
@@ -77,9 +87,10 @@ public final class BLETransport: NSObject, Transport, @unchecked Sendable {
         queue.async {
             self.targetName = nil
             self.failPending(TransportError.cancelled)
-            if let peripheral = self.peripheral {
-                self.central.cancelPeripheralConnection(peripheral)
-            }
+            let wasConnected = self.rx != nil
+            self.release()
+            // CoreBluetooth may report the end of a cancelled attempt late, or not at all: report it now.
+            if wasConnected { self.sink.yield(.disconnected(reason: nil)) }
         }
     }
 
@@ -118,7 +129,25 @@ public final class BLETransport: NSObject, Transport, @unchecked Sendable {
         if central.isScanning { central.stopScan() }
         self.peripheral = peripheral
         peripheral.delegate = self
+        attempt += 1
+        let thisAttempt = attempt
         central.connect(peripheral)
+        // CoreBluetooth never gives up on its own: without this, an unreachable radio blocks every later attempt.
+        queue.asyncAfter(deadline: .now() + Self.connectTimeout) {
+            guard self.attempt == thisAttempt, self.pendingConnect != nil else { return }
+            self.release()
+            self.pendingConnect?.resume(throwing: TransportError.failed(
+                "the radio did not answer (out of range, switched off, or connected to another device?)"))
+            self.pendingConnect = nil
+        }
+    }
+
+    /// Drops the current peripheral at once (its late callbacks are then ignored), so a new attempt can start.
+    private func release() {
+        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        peripheral = nil
+        rx = nil
+        attempt += 1
     }
 
     private func failPending(_ error: Error) {
@@ -129,7 +158,7 @@ public final class BLETransport: NSObject, Transport, @unchecked Sendable {
     }
 
     private func abortConnection(_ error: TransportError) {
-        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        release()
         pendingConnect?.resume(throwing: error)
         pendingConnect = nil
     }
@@ -164,7 +193,7 @@ extension BLETransport: CBCentralManagerDelegate {
         advertisementData: [String: Any], rssi RSSI: NSNumber
     ) {
         guard let name = Self.name(of: peripheral, advertisement: advertisementData) else { return }
-        if discovered[name] == nil { sink.yield(.deviceDiscovered(name: name)) }
+        if announced.insert(name).inserted { sink.yield(.deviceDiscovered(name: name)) }
         discovered[name] = peripheral
         if name == targetName, self.peripheral == nil, pendingConnect != nil {
             startConnecting(peripheral)
@@ -172,10 +201,12 @@ extension BLETransport: CBCentralManagerDelegate {
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard peripheral === self.peripheral else { return }  // an attempt already given up
         peripheral.discoverServices([Self.serviceUUID])
     }
 
     public func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        guard peripheral === self.peripheral else { return }
         self.peripheral = nil
         pendingConnect?.resume(throwing: TransportError.failed(error?.localizedDescription ?? "connection failed"))
         pendingConnect = nil
@@ -184,6 +215,7 @@ extension BLETransport: CBCentralManagerDelegate {
     public func centralManager(
         _ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?
     ) {
+        guard peripheral === self.peripheral else { return }  // already released (disconnect, timeout, abort)
         let reason = error?.localizedDescription
         self.peripheral = nil
         rx = nil
@@ -196,6 +228,7 @@ extension BLETransport: CBCentralManagerDelegate {
 
 extension BLETransport: CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard peripheral === self.peripheral else { return }
         guard let service = peripheral.services?.first(where: { $0.uuid == Self.serviceUUID }) else {
             abortConnection(.serviceNotFound)
             return
@@ -206,6 +239,7 @@ extension BLETransport: CBPeripheralDelegate {
     public func peripheral(
         _ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?
     ) {
+        guard peripheral === self.peripheral else { return }
         let characteristics = service.characteristics ?? []
         guard let rx = characteristics.first(where: { $0.uuid == Self.rxUUID }),
               let tx = characteristics.first(where: { $0.uuid == Self.txUUID })
@@ -221,7 +255,7 @@ extension BLETransport: CBPeripheralDelegate {
     public func peripheral(
         _ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?
     ) {
-        guard characteristic.uuid == Self.txUUID else { return }
+        guard peripheral === self.peripheral, characteristic.uuid == Self.txUUID else { return }
         if let error {
             abortConnection(.failed("cannot subscribe to the radio (pairing refused or PIN wrong?): \(error.localizedDescription)"))
             return
@@ -233,7 +267,8 @@ extension BLETransport: CBPeripheralDelegate {
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard characteristic.uuid == Self.txUUID, error == nil, let value = characteristic.value else { return }
+        guard peripheral === self.peripheral, characteristic.uuid == Self.txUUID, error == nil,
+              let value = characteristic.value else { return }
         sink.yield(.frame(value))
     }
 
