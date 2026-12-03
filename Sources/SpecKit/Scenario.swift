@@ -40,6 +40,8 @@ public struct RadioSetup: Sendable, Equatable {
     public var queuedChannelMessages: [QueuedMessage]
     /// `drops the link after the next message`: it receives the next message, then the link drops before its answer.
     public var dropsLinkAfterNextMessage = false
+    /// `fails the first reconnection`: the first attempt to reconnect after a disconnection fails.
+    public var failsFirstReconnection = false
     /// `channel <slot> <name>`: channel slots in use besides slot 0 (Public).
     public var channels: [ChannelSetup]
     /// `airtime tx=<s> rx=<s>`: the radio's airtime counters since boot.

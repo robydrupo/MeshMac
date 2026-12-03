@@ -27,6 +27,7 @@ public final class MockTransport: Transport, @unchecked Sendable {
         guard twin.isVisible, twin.deviceName == name else {
             throw TransportError.failed("device \(name) not found")
         }
+        guard twin.acceptsConnection() else { throw TransportError.failed("the radio did not answer") }
         lock.withLock { connected = true }
         emit(.connected(name: name))
     }

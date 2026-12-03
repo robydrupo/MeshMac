@@ -99,7 +99,7 @@ struct ContentView: View {
             // Periodic work (e.g. reading the radio's airtime counters once a minute).
             while !Task.isCancelled {
                 store.tick()
-                try? await Task.sleep(for: .seconds(15))
+                try? await Task.sleep(for: .seconds(5))  // the jobs keep their own intervals (reconnection retry: 10 s)
             }
         }
         .onAppear {

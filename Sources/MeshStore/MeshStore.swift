@@ -713,7 +713,20 @@ public final class MeshStore {
         }
     }
 
-    private func connectNow(_ name: String) async throws {
+    /// How long to wait before trying a failed reconnection again.
+    public static let reconnectRetryInterval: TimeInterval = 10
+    /// When to try the failed reconnection again (nil = no retry pending).
+    private var reconnectRetryAt: Date?
+
+    private func retryReconnection() {
+        guard let at = reconnectRetryAt, now() >= at, case .reconnecting(let name) = connection, lastDevice == name
+        else { return }
+        reconnectRetryAt = nil
+        connection = .connecting(name)
+        run { store in try await store.connectNow(name, reconnecting: true) }
+    }
+
+    private func connectNow(_ name: String, reconnecting: Bool = false) async throws {
         do {
             let radio = try await client.connect(name: name)
             device = DeviceInfo(
@@ -758,7 +771,15 @@ public final class MeshStore {
                 client.stopScan()
                 connection = .disconnected
             }
-            if lastDevice == name, case .connecting = connection { connection = .disconnected }
+            if lastDevice == name, case .connecting = connection {
+                if reconnecting {
+                    // Keep trying until it works or the user disconnects.
+                    connection = .reconnecting(name)
+                    reconnectRetryAt = now().addingTimeInterval(Self.reconnectRetryInterval)
+                } else {
+                    connection = .disconnected
+                }
+            }
             throw error
         }
     }
@@ -807,7 +828,7 @@ public final class MeshStore {
             if case .reconnecting(let target) = connection, target == name {
                 client.stopScan()
                 connection = .connecting(name)
-                run { store in try await store.connectNow(name) }
+                run { store in try await store.connectNow(name, reconnecting: true) }
             }
         case .bluetoothState:
             break
@@ -1578,6 +1599,7 @@ public final class MeshStore {
 
     /// Periodic work (the UI calls it every few seconds): reads the radio's counters once a minute.
     public func tick() {
+        retryReconnection()
         guard connection.isConnected, capabilities.supports(.discoveryAndStats) else { return }
         if spotFinderOpen, lastLivePoll.map({ now().timeIntervalSince($0) >= Self.liveInterval }) ?? true { pollLive() }
         if let last = airtimeSamples.last, now().timeIntervalSince(last.date) < Self.airtimeInterval { return }

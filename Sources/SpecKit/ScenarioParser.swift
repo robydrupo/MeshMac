@@ -192,6 +192,8 @@ private struct Parser {
                 throw error(line, "expected channel <slot 1…> <name>: \(text)")
             }
             current!.radio!.channels.append(ChannelSetup(slot: slot, name: tokens[2].text))
+        case "fails" where text == "fails the first reconnection":
+            current!.radio!.failsFirstReconnection = true
         case "drops" where text == "drops the link after the next message":
             current!.radio!.dropsLinkAfterNextMessage = true
         case "queued" where text.hasPrefix("queued channel message "):

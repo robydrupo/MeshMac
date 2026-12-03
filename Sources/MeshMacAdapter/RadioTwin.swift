@@ -29,6 +29,8 @@ public final class RadioTwin: @unchecked Sendable {
     private var visible = false
     private var queuedMessages: [Data] = []
     private var dropsLinkAfterNextMessage = false
+    private var failsFirstReconnection = false
+    private var connections = 0
     private var acks: [String: UInt32] = [:]
     private var nextAck: UInt32 = 0x1000_0001
     /// Advert timestamps: each `WHEN radio advert` is a new advert.
@@ -63,6 +65,15 @@ public final class RadioTwin: @unchecked Sendable {
     public init(clock: TestClock) { self.clock = clock }
 
     public var deviceName: String { lock.withLock { device.name } }
+
+    /// Counts a connection attempt; false for the first reconnection under `fails the first reconnection`.
+    public func acceptsConnection() -> Bool {
+        lock.withLock {
+            connections += 1
+            if failsFirstReconnection, connections == 2 { return false }
+            return true
+        }
+    }
 
     /// True once, for the first message sent after `drops the link after the next message`.
     public func dropsLink(after frame: Data) -> Bool {
@@ -113,6 +124,7 @@ public final class RadioTwin: @unchecked Sendable {
                 channels[channel.slot] = (channel.name, Self.channelSecret(channel.name))
             }
             dropsLinkAfterNextMessage = setup.dropsLinkAfterNextMessage
+            failsFirstReconnection = setup.failsFirstReconnection
             queuedMessages = setup.queuedChannelMessages.map { channelMessageFrame(from: $0.from, text: $0.text) }
         }
     }
