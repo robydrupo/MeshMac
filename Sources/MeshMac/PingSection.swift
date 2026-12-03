@@ -16,7 +16,7 @@ struct PingSection: View {
                 Spacer()
                 PingStatusText(store: store, target: contact.name, date: date)
             }
-            PingHops(store: store, target: contact.name, date: date)
+            RouteDiagram(store: store, target: contact.name)
             if case .noAnswer(let name) = store.pingStatus(at: date), name == contact.name {
                 WeakLinkSection(store: store, date: date)
             }
@@ -44,34 +44,6 @@ struct PingStatusText: View {
             Text("Answered · round trip \(roundTrip, specifier: "%.1f") s").foregroundStyle(.green)
         case .cannotPingRoute(let reason): Text("Can't ping this route: \(reason)").foregroundStyle(.secondary)
         default: EmptyView()
-        }
-    }
-}
-
-/// One line per hop of the last answered ping to `target`, with the weakest link marked.
-struct PingHops: View {
-    let store: MeshStore
-    let target: String
-    let date: Date
-
-    var body: some View {
-        if case .answered(let name, _, let hops) = store.pingStatus(at: date), name == target {
-            ForEach(Array(hops.enumerated()), id: \.offset) { _, hop in
-                HStack {
-                    Text("\(hop.from) → \(hop.to)").lineLimit(1)
-                    if hop.weakest {
-                        Text("weakest")
-                            .font(.caption2.bold())
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(.orange.opacity(0.25), in: Capsule())
-                            .help("The lowest SNR on this route")
-                    }
-                    Spacer()
-                    Text("SNR \(hop.snr, specifier: "%.1f")").monospacedDigit()
-                        .foregroundStyle(hop.snr >= -5 ? .green : hop.snr >= -10 ? .orange : .red)
-                }
-                .font(.callout)
-            }
         }
     }
 }

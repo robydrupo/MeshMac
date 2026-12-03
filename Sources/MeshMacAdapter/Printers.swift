@@ -195,6 +195,17 @@ public enum Printers {
         return lines
     }
 
+    public static func pingProgress(_ store: MeshStore) -> [String] {
+        store.pingProgress(at: store.now()).map { hop in
+            let state = switch hop.state {
+            case .snr(let snr): "SNR \(String(format: "%.1f", snr))"
+            case .waiting: "waiting"
+            case .notHeard: "not heard"
+            }
+            return "\(hop.from) → \(hop.to)  \(state)"
+        }
+    }
+
     public static func pingHistory(_ store: MeshStore) -> [String] {
         store.pingHistory(at: store.now()).map { result in
             result.lowestSNR.map { "\(result.target)  answered  lowest SNR \(String(format: "%.1f", $0))" } ?? "\(result.target)  no answer"

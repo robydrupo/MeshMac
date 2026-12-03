@@ -913,6 +913,7 @@ public final class MeshStore {
             rememberGroupText(raw)
             logEnvironment(raw, snr: snr)
             rememberPacket(raw, snr: snr)
+            overheardTrace(raw)
         case .pathUpdated:
             run { store in
                 // lastmod has 1-second resolution and the filter is "newer than": ask from one second earlier
@@ -1658,6 +1659,7 @@ public final class MeshStore {
         ping = (target, names, ids, tag, now(), nil, nil, nil, refusal)
         weakLink = nil
         weakLinkRefusal = nil
+        pingOverheard = []
         guard refusal == nil else { return }
         run { store in
             let timeout = try await store.client.sendTracePath(tag: tag, path: ids.reduce(Data(), +), hashSize: ids.first?.count ?? 1)
@@ -1703,6 +1705,42 @@ public final class MeshStore {
         case .answered(let name, _, let hops): PingResult(target: name, lowestSNR: hops.map(\.snr).min())
         case .noAnswer(let name): PingResult(target: name, lowestSNR: nil)
         default: nil
+        }
+    }
+
+    // MARK: Ping progress
+
+    /// SNRs of the hops so far, from the longest overheard copy of the current ping. Memory only.
+    private var pingOverheard: [Double] = []
+
+    /// A trace passed on by a repeater: tag, auth, flags, route in the payload; one SNR per hop so far in the path
+    /// (Mesh.cpp:41-64, sendDirect).
+    private func overheardTrace(_ raw: Data) {
+        guard let ping, ping.refusal == nil, ping.answer == nil,
+              let packet = try? FrameCodec.decodePacket(raw), packet.payloadType == 0x09,
+              packet.routeType == .direct, packet.payload.count >= 4 else { return }
+        let tag = packet.payload.prefix(4).enumerated().reduce(UInt32(0)) { $0 | UInt32($1.element) << (8 * $1.offset) }
+        guard tag == ping.tag, packet.path.count > pingOverheard.count else { return }
+        pingOverheard = packet.path.map { Double(Int8(bitPattern: $0)) / 4 }
+    }
+
+    public enum HopProgress: Sendable, Equatable {
+        case snr(Double)
+        case waiting
+        case notHeard
+    }
+
+    /// Every hop of the current ping's route: its SNR when known (overheard copy or answer), else waiting, or not
+    /// heard once the ping got no answer.
+    public func pingProgress(at date: Date) -> [(from: String, to: String, state: HopProgress)] {
+        guard let ping, ping.refusal == nil else { return [] }
+        let stops = ["me"] + ping.names + ["me"]
+        let known: [Double]
+        if let answer = ping.answer { known = answer.snrs + [answer.finalSNR] } else { known = pingOverheard }
+        let unknown: HopProgress
+        if case .noAnswer = pingStatus(at: date) { unknown = .notHeard } else { unknown = .waiting }
+        return zip(stops, stops.dropFirst()).enumerated().map { i, hop in
+            (from: hop.0, to: hop.1, state: i < known.count ? .snr(known[i]) : unknown)
         }
     }
 

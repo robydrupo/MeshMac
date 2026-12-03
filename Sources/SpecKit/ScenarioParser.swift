@@ -335,6 +335,12 @@ private struct Parser {
                 heardMe: try double(required("heard-me", kv, line: line), line: line),
                 snr: try double(required("snr", kv, line: line), line: line), mine: mine)
         }
+        for (prefix, mine) in [("hears my ping ", true), ("hears someone else's ping ", false)] {
+            guard let args = suffix(text, after: prefix) else { continue }
+            let kv = try keyValues(try tokenize(args, line: line)[...], allowed: ["snr"], line: line)
+            let values = try required("snr", kv, line: line).split(separator: ",").map { try double(String($0), line: line) }
+            return .hearsPing(snrs: values, mine: mine)
+        }
         if let args = suffix(text, after: "ping answer ") {
             let kv = try keyValues(try tokenize(args, line: line)[...], allowed: ["snr"], line: line)
             let values = try required("snr", kv, line: line).split(separator: ",").map { try double(String($0), line: line) }
@@ -442,6 +448,7 @@ private struct Parser {
         case "ping": return .ping
         case "ping history": return .pingHistory
         case "weak link": return .weakLink
+        case "ping progress": return .pingProgress
         case "draft": return .draft
         case "room left": return .roomLeft
         case "map": return .map

@@ -159,6 +159,7 @@ public final class TwinWorld: SpecWorld {
         case .ping: Printers.ping(store)
         case .pingHistory: Printers.pingHistory(store)
         case .weakLink: Printers.weakLink(store)
+        case .pingProgress: Printers.pingProgress(store)
         case .draft: Printers.draft(store)
         case .roomLeft: Printers.roomLeft(store)
         case .map: Printers.map(store)

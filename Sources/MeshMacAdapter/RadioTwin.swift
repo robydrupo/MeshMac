@@ -300,6 +300,18 @@ public final class RadioTwin: @unchecked Sendable {
                 guard let trace = lastTrace, snrs.count == trace.path.count + 1 else { return [] }
                 return [encode(.push(.traceData(TraceData(
                     tag: trace.tag, auth: 0, flags: trace.flags, path: trace.path, snrs: Array(snrs.dropLast()), finalSNR: snrs.last!))))]
+            case .hearsPing(let snrs, let mine):
+                // A trace passed on by a repeater: its SNRs so far in the path, the route after the payload header
+                // (Mesh.cpp:59-60, sendDirect); logged like every packet heard (Dispatcher.cpp:199).
+                guard let trace = lastTrace else { return [] }
+                var payload = Data()
+                withUnsafeBytes(of: (mine ? trace.tag : trace.tag &+ 1).littleEndian) { payload.append(contentsOf: $0) }
+                payload.append(contentsOf: [0, 0, 0, 0, trace.flags])
+                payload.append(trace.path)
+                let packet = FrameCodec.encode(MeshPacket(
+                    routeType: .direct, payloadType: 0x09, pathLength: PathLength(hops: snrs.count, hashSize: 1),
+                    path: Data(snrs.map { UInt8(bitPattern: Int8(($0 * 4).rounded())) }), payload: payload))
+                return [encode(.push(.rxLog(snr: 3.0, rssi: -100, raw: packet)))]
             case .discoveryAnswer(let from, let heardMe, let snr, let mine):
                 // Answers to anyone's request reach the app; only mine carry my tag.
                 guard let myTag = discoveryTag else { return [] }

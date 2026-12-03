@@ -326,6 +326,9 @@ public enum RadioEvent: Sendable, Equatable {
     case packets(PacketCounters)
     /// `ping answer snr=<x>,<y>,…`: my ping came back, SNR at each hop then mine.
     case pingAnswer([Double])
+    /// `hears my ping snr=…` / `hears someone else's ping snr=…`: an overheard copy of a trace, with the SNRs it
+    /// carries so far (one per hop).
+    case hearsPing(snrs: [Double], mine: Bool)
     /// `hears my message "<text>" via=<a>[,<b>…]`: a copy of my public message, passed on by those repeaters.
     case hearsMyMessage(text: String, via: [String])
     /// `hears my advert via=<a>[,<b>…]`: a copy of my last flood advert, passed on by those repeaters.
@@ -367,6 +370,7 @@ public enum Projection: Sendable, Hashable {
     case ping
     case pingHistory
     case weakLink
+    case pingProgress
     case draft
     case roomLeft
     case map
@@ -415,6 +419,7 @@ extension Projection: CustomStringConvertible {
         case .ping: "ping"
         case .pingHistory: "ping history"
         case .weakLink: "weak link"
+        case .pingProgress: "ping progress"
         case .draft: "draft"
         case .roomLeft: "room left"
         case .map: "map"

@@ -251,11 +251,16 @@ import Testing
             THEN ping history
             WHEN user finds the weak link
             THEN weak link
+            WHEN radio hears my ping snr=6.0,-7.5
+            WHEN radio hears someone else's ping snr=1.0
+            THEN ping progress
             """)[0]
         #expect(p.steps.map(\.kind) == [
             .user(.pingsPathOfLastMessage(.publicChannel)), .user(.pingsPathOfLastMessage(.channel("#ciclismo"))),
             .user(.pingsPathOfLastMessage(.contact("Giulia"))), .then(.pingHistory, expected: []),
             .user(.findsWeakLink), .then(.weakLink, expected: []),
+            .radio(.hearsPing(snrs: [6.0, -7.5], mine: true)), .radio(.hearsPing(snrs: [1.0], mine: false)),
+            .then(.pingProgress, expected: []),
         ])
     }
 
