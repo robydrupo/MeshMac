@@ -350,6 +350,7 @@ public enum Projection: Sendable, Hashable {
     case spotFinder
     case ping
     case draft
+    case roomLeft
     case mentionSuggestions
     case mentionsOfMe(ChatTarget)
     case reactions(ChatTarget)
@@ -394,6 +395,7 @@ extension Projection: CustomStringConvertible {
         case .spotFinder: "spot finder"
         case .ping: "ping"
         case .draft: "draft"
+        case .roomLeft: "room left"
         case .radioSettings: "radio settings"
         case .radioSetting(let name): "radio setting \(name)"
         case .settingsMessage: "settings message"

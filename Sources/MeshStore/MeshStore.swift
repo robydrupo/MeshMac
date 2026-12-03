@@ -1375,6 +1375,12 @@ public final class MeshStore {
 
     public func setDraft(_ text: String, for chat: ChatID) { drafts[chat] = text }
 
+    /// Bytes left in a chat's message box (negative = too long to send).
+    public func roomLeft(in chat: ChatID) -> Int {
+        let text = (drafts[chat] ?? "").trimmingCharacters(in: .whitespaces)
+        return MessageLimits.room(for: text, inChannel: chat.isChannel, nodeName: device?.nodeName ?? "")
+    }
+
     /// Puts `@[name] ` at the start of the open chat's message box (the MeshCore mention convention).
     public func reply(to name: String) {
         guard let chat = openChat else { return }
@@ -1419,7 +1425,7 @@ public final class MeshStore {
     public func sendDraft() {
         guard let chat = openChat else { return }
         let text = (drafts[chat] ?? "").trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, roomLeft(in: chat) >= 0 else { return }  // too long: the radio would cut or refuse it
         drafts[chat] = ""
         send(text)
     }

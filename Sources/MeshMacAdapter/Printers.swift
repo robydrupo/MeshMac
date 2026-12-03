@@ -129,6 +129,13 @@ public enum Printers {
         store.settingsMessage.map { [$0] } ?? []
     }
 
+    public static func roomLeft(_ store: MeshStore) -> [String] {
+        guard let chat = store.openChat else { return [] }
+        let room = store.roomLeft(in: chat)
+        let n = abs(room)
+        return ["\(n) byte\(n == 1 ? "" : "s") \(room >= 0 ? "left" : "too many")"]
+    }
+
     public static func draft(_ store: MeshStore) -> [String] {
         let text = store.openChat.flatMap { store.drafts[$0] }?.trimmingCharacters(in: .whitespaces) ?? ""
         return text.isEmpty ? [] : [text]

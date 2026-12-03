@@ -248,7 +248,12 @@ private struct Parser {
             })
         }
         if let change = suffix(text, after: "applies ") { return .applies(try settingChange(change, line: line)) }
-        if let typed = suffix(text, after: "types ") { return .types(try quoted(typed, line: line)) }
+        if let typed = suffix(text, after: "types ") {
+            if let count = typed.hasSuffix(" characters") ? Int(typed.dropLast(" characters".count)) : nil, count > 0 {
+                return .types(String(repeating: "a", count: count))
+            }
+            return .types(try quoted(typed, line: line))
+        }
         if text == "closes spot finder" { return .closesSpotFinder }
         for (prefix, make) in [("keeps history of ", UserAction.keepsHistory), ("deletes history of ", UserAction.deletesHistory)] {
             guard let target = suffix(text, after: prefix) else { continue }
@@ -414,6 +419,7 @@ private struct Parser {
         case "spot finder": return .spotFinder
         case "ping": return .ping
         case "draft": return .draft
+        case "room left": return .roomLeft
         case "radio settings": return .radioSettings
         case "settings message": return .settingsMessage
         case "error": return .error

@@ -1,3 +1,4 @@
+import MeshCoreKit
 import MeshStore
 import SwiftUI
 
@@ -54,8 +55,18 @@ struct ChatView: View {
                     .onKeyPress(.upArrow) { moveSelection(-1) }
                     .onKeyPress(.downArrow) { moveSelection(1) }
                     .onChange(of: suggestions) { _, _ in selectedSuggestion = 0 }
+                // Room left: shown when it gets tight (under 40 bytes), red when too long.
+                let room = store.roomLeft(in: chat)
+                if room < 40 {
+                    Text(room >= 0 ? "\(room)" : "−\(-room)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(room < 0 ? .red : .secondary)
+                        .help(room < 0
+                            ? "\(-room) byte\(room == -1 ? "" : "s") too many: messages carry at most \(MessageLimits.maxTextBytes) bytes\(chat.isChannel ? ", your name included" : "") (accented letters take 2, emoji 4)"
+                            : "\(room) byte\(room == 1 ? "" : "s") left")
+                }
                 Button("Send") { store.sendDraft() }
-                    .disabled((store.drafts[chat] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled((store.drafts[chat] ?? "").trimmingCharacters(in: .whitespaces).isEmpty || room < 0)
             }
             .padding(10)
         }

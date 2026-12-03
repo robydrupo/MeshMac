@@ -139,6 +139,7 @@ public final class TwinWorld: SpecWorld {
         case .spotFinder: Printers.spotFinder(store)
         case .ping: Printers.ping(store)
         case .draft: Printers.draft(store)
+        case .roomLeft: Printers.roomLeft(store)
         case .radioSettings: Printers.radioSettings(store)
         case .radioSetting(let name): Printers.radioSetting(store, name)
         case .settingsMessage: Printers.settingsMessage(store)
