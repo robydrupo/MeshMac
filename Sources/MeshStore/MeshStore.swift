@@ -1210,7 +1210,9 @@ public final class MeshStore {
     /// Joins a channel: `#name` derives its key from the name; any other name needs the key someone shared
     /// (32 hex characters).
     public func addChannel(_ name: String, key: String? = nil) {
-        let name = name.trimmingCharacters(in: .whitespaces)
+        var name = name.trimmingCharacters(in: .whitespaces)
+        // Other apps lowercase hashtag names: "#Ciclismo" must land in the same channel as "#ciclismo".
+        if name.hasPrefix("#") { name = name.lowercased() }
         if let key {
             guard let secret = Self.channelKey(key) else {
                 settingsMessage = "a channel key is 32 hexadecimal characters"
@@ -1251,7 +1253,7 @@ public final class MeshStore {
 
     private func writeChannel(_ name: String, secret: Data) {
         if let existing = channels.first(where: { $0.name == name }) {
-            settingsMessage = "\(name) is already in slot \(existing.index)"
+            settingsMessage = "channel \(name) is already in slot \(existing.index)"
             return
         }
         guard !name.isEmpty, name.utf8.count <= Self.maxChannelNameBytes else {

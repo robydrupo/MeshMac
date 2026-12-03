@@ -78,13 +78,14 @@ struct AddChannelSheet: View {
     /// Hashtag names get their "#" if typed without one.
     private var finalName: String {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        guard kind == .hashtag, !trimmed.isEmpty, !trimmed.hasPrefix("#") else { return trimmed }
-        return "#" + trimmed
+        guard kind == .hashtag, !trimmed.isEmpty else { return trimmed }
+        // Lowercase, as other apps do: everyone typing the name, in any case, shares the channel.
+        return (trimmed.hasPrefix("#") ? trimmed : "#" + trimmed).lowercased()
     }
 
     private var explanation: String {
         switch kind {
-        case .hashtag: "Anyone using the same name joins the same channel: the key comes from the name."
+        case .hashtag: "Anyone using the same name joins the same channel: the key comes from the name (lowercase)."
         case .join: "Ask the channel's owner for its key and paste it here."
         case .create: "MeshMac makes a new random key. Share it with the people you want in the channel."
         }
