@@ -49,7 +49,7 @@ THEN <projection>                  # expected text, compared line by line
   <expected lines>
 ```
 - Columns in projections are separated by **two or more spaces**.
-- `*` in a cell = any value (useful for hardware tests).
+- `*` in a cell = any value (useful for hardware tests); `<field>=*` = that field with any value (e.g. a random key).
 - Lines starting with `#` are comments.
 - `\n` inside quoted text is a newline (e.g. a reaction `"@[Marco]👍\nj43vgphk"`), in arguments and expected lines.
 - A `THEN` with no lines means "empty" (e.g. the radio receives nothing, no neighbours).

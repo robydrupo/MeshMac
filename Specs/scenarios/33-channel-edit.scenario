@@ -1,7 +1,8 @@
 # Adding and removing channels. SET_CHANNEL writes a slot's name (32 bytes) and 16-byte key, and the radio saves
 # it (MyMesh.cpp:1769-1780); the app then reads the slot back. Nothing is transmitted. Hashtag channels ("#name")
 # use the first 16 bytes of SHA-256 of the name as key, so everyone typing the same name shares the channel
-# (MeshCore One ChannelService.swift:162-170). A private channel has a random key, shared as 32 hex characters.
+# (MeshCore One ChannelService.swift:162-170); the name is lowercased first, as MeshCore One does
+# (HashtagUtilities.swift:84-90). A private channel has a random key, shared as 32 hex characters.
 # Removing writes an empty name and a zero key, like an unused slot (MeshCore One ChannelService.swift:692-703).
 # The app asks for confirmation first (Apply + confirm, as for settings): scenarios start after the confirmation.
 
@@ -53,6 +54,15 @@ THEN radio receives
 THEN channels
   0  Public
 
+SCENARIO Hashtag names are lowercased, as other apps do
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user adds channel #Ciclismo
+THEN radio receives
+  set_channel  index=1  name="#ciclismo"  secret=e8651033ec8431d8345cf920df03e166
+  get_channel  index=1
+
 SCENARIO A channel already on the radio is not added twice
 GIVEN radio
   device name=MeshCore-Base key=a1b2c3
@@ -61,7 +71,7 @@ GIVEN app connected
 WHEN user adds channel #ciclismo
 THEN radio receives
 THEN settings message
-  #ciclismo is already in slot 1
+  channel #ciclismo is already in slot 1
 
 SCENARIO When every slot is used, nothing is written
 GIVEN radio
