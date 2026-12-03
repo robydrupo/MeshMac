@@ -64,7 +64,7 @@ THEN <projection>                  # expected text, compared line by line
 | `sends advert` | `zero-hop` or `flood` |
 | `opens neighbours` | — |
 | `replies to` | `<name>` (puts `@[name] ` in the open chat's message box) |
-| `types` | `"<text>"` (appends to the open chat's message box) |
+| `types` | `"<text>"` (appends to the open chat's message box), or `<n> characters` (n letters) |
 | `picks` | `<name>` (chooses a mention suggestion) |
 | `sends the draft` | — (sends the message box and empties it) |
 | `reacts to` | `<sender> "<text>" with <emoji>` (on that message in the open chat; `me` for my own messages) |
@@ -124,6 +124,7 @@ THEN <projection>                  # expected text, compared line by line
 | `path of last message <contact>` / `public channel` / `channel <name>`, `path of packet <n>` | the repeaters a message (or the n-th packet in `packets`) came through, sender to me: `from <sender>` (when known), `<n>  <label>  [map: <choice>?]  [<lat>, <lon>]`, `me  [<lat>, <lon>]` |
 | `spot finder` | `noise floor  <dBm> dBm  <rating>`, `best repeater  <name>  SNR <x>  margin <m> dB` or `best repeater  none heard`, `repeaters heard  <n> in the last 5 min`, `packets  <n> received  <e> with errors [(<x>%)]` (since opened; share shown when anything was received) |
 | `ping` | `waiting for <name>`, `no answer from <name>`, `<name> can't be pinged: …`, or `<name> answered  round trip <s> s` then `<from> → <to>  SNR <x>` per hop |
+| `room left` | room left in the open chat's message box: `<n> bytes left` (`1 byte left`), or `<n> bytes too many` (`1 byte too many`) |
 | `draft` | the open chat's message box, without trailing spaces (empty = nothing) |
 | `reactions <contact>` / `reactions public channel` / `reactions channel <name>` | each message as `> <text>` (mine) or `< <sender>: <text>`, without status, followed by its reactions: `  <emoji> <names>` groups joined by ` · ` (names joined by `, `), in order of arrival (`me` = mine); reaction notes as in `chat` |
 | `mention suggestions` | names for the `@…` being typed: people who wrote in the open chat (most recent first), then contacts (by name) |

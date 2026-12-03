@@ -1,0 +1,45 @@
+# Message length: the firmware takes at most 160 bytes of text (MAX_TEXT_LEN, BaseChatMesh.h:8). A direct message
+# longer than that is refused (BaseChatMesh.cpp:453); in a channel the radio sends "<my name>: <text>" and silently
+# cuts it at 160 bytes (BaseChatMesh.cpp:523-527), so my name and ": " take room. Bytes, not characters: an accented
+# letter takes 2, an emoji 4. The path hash size does not matter (the path is a separate field).
+# The message box shows the room left; a message that is too long is not sent.
+
+SCENARIO The message box shows the room left in a channel (my name counts)
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user types "ciao"
+THEN room left
+  141 bytes left
+
+SCENARIO Direct messages have the full 160 bytes
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=companion path=1
+GIVEN app connected
+WHEN user opens chat Rocca
+WHEN user types "ciao"
+THEN room left
+  156 bytes left
+
+SCENARIO Accented letters and emoji take more room
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user types "perché 👍"
+THEN room left
+  133 bytes left
+
+SCENARIO A message that is too long is not sent
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user types 146 characters
+THEN room left
+  1 byte too many
+WHEN user sends the draft
+THEN radio receives
+THEN chat public channel

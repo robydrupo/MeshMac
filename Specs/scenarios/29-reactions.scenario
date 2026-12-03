@@ -125,3 +125,14 @@ THEN radio receives
   send_text  to=Rocca  "👍\nn0vnbqjp"
 THEN reactions Rocca
   < Rocca: ci sei?  👍 me
+
+SCENARIO A channel reaction goes to the named sender's message
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+WHEN radio channel message from=Luca "ciao"
+WHEN radio channel message from=Sara "@[Marco]👍\nj43vgphk"
+THEN reactions public channel
+  < Marco: ciao  👍 Sara
+  < Luca: ciao
