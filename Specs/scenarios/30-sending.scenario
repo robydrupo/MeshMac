@@ -16,6 +16,16 @@ THEN radio receives
 THEN chat public channel
   > hello  [not confirmed: connection lost while sending, it may have gone out]
 
+SCENARIO A message cut off by a dropped link may have gone out
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  drops the link during the next message
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user sends "hello"
+THEN chat public channel
+  > hello  [not confirmed: connection lost while sending, it may have gone out]
+
 SCENARIO A message not confirmed but heard repeated says so
 GIVEN radio
   device name=MeshCore-Base key=a1b2c3
