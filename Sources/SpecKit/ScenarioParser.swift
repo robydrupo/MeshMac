@@ -301,6 +301,7 @@ private struct Parser {
 
     func parseRadioEvent(_ text: String, line: Int) throws -> RadioEvent {
         if text == "disconnects" { return .disconnects }
+        if text == "drops the link" { return .dropsLink }
         if let name = suffix(text, after: "visible ") { return .visible(name) }
         if let message = suffix(text, after: "delivery ack ") { return .deliveryAck(message) }
         if let args = suffix(text, after: "hears my advert ") {

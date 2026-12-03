@@ -295,11 +295,13 @@ public actor MeshCoreClient {
         return try await withCheckedThrowingContinuation { continuation in
             pending = Pending(id: id, name: command.name, isLast: isLast, continuation: continuation)
             let frame = FrameCodec.encode(command)
+            Diagnostics.frames.notice("\(Diagnostics.summary(frame, outgoing: true), privacy: .public)")
             emit(.frame(.appToRadio, frame))
             Task {
                 do {
                     try await self.transport.send(frame)
                 } catch {
+                    Diagnostics.frames.error("send failed: \(String(describing: error), privacy: .public)")
                     self.fail(id: id, error)
                 }
             }
@@ -323,6 +325,7 @@ public actor MeshCoreClient {
 
     private func expire(id: Int, timer: Int, name: String) {
         guard let current = pending, current.id == id, current.timer == timer else { return }
+        Diagnostics.frames.error("no reply to \(name, privacy: .public) in time")
         fail(id: id, ClientError.timeout(name))
     }
 
@@ -360,6 +363,7 @@ public actor MeshCoreClient {
     private func handle(_ event: TransportEvent) {
         switch event {
         case .frame(let data):
+            Diagnostics.frames.notice("\(Diagnostics.summary(data, outgoing: false), privacy: .public)")
             emit(.frame(.radioToApp, data))
             guard let frame = try? FrameCodec.decodeRadioFrame(data) else { return }
             switch frame {
@@ -371,6 +375,7 @@ public actor MeshCoreClient {
         case .disconnected(let reason):
             if let current = pending {
                 pending = nil
+                Diagnostics.frames.error("link lost while waiting for the reply to \(current.name, privacy: .public)")
                 current.continuation.resume(throwing: ClientError.connectionLost)
             }
             emit(.disconnected(reason: reason))

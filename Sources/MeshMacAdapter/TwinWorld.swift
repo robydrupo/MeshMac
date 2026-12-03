@@ -110,6 +110,7 @@ public final class TwinWorld: SpecWorld {
         switch event {
         case .visible(let name): transport.radioVisible(name)
         case .disconnects: transport.radioDropped()
+        case .dropsLink: transport.linkDropped()
         default: transport.deliver(twin.apply(event))
         }
     }

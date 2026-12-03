@@ -90,6 +90,12 @@ We follow https://martinfowler.com/articles/tests-as-data.html. **Read `Specs/RE
 4. RadioTwin → turn scenarios 01…05 green one at a time.
 5. SwiftUI UI on top of the already-tested Store.
 
+## Debugging on the real radio
+- MeshMac writes a privacy-safe diagnostic log to Apple's unified log (`Sources/MeshCoreKit/Diagnostics.swift`):
+  Bluetooth events, frame types and sizes, timings, errors. Read it with `scripts/logs.sh [15m]` when the user
+  reports a problem with a time. Never log message text, names (not even the radio's), keys, positions, paths or
+  payload bytes; only values built from codes, sizes and error codes are `privacy: .public`.
+
 ## User guide (keep it current)
 - `docs/user-guide.md` is the user documentation: short, task-by-task ("To… / Do this" tables), low cognitive load.
 - **Every change a user can see** (new feature, renamed button or menu, new shortcut, changed behaviour, new

@@ -266,7 +266,7 @@ public final class RadioTwin: @unchecked Sendable {
     private func applyLocked(_ event: RadioEvent) -> [Data] {
         do {
             switch event {
-            case .visible, .disconnects:
+            case .visible, .disconnects, .dropsLink:
                 return []
             case .advert(let advert):
                 // The firmware logs the raw packet first (Dispatcher.cpp:199), then pushes the advert.

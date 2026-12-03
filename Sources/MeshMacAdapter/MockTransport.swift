@@ -68,6 +68,15 @@ public final class MockTransport: Transport, @unchecked Sendable {
         if wasConnected { emit(.disconnected(reason: "link lost")) }
     }
 
+    /// `WHEN radio drops the link`: the link drops but the radio stays in reach; it is not announced to a scan.
+    public func linkDropped() {
+        let wasConnected = lock.withLock { () -> Bool in
+            defer { connected = false }
+            return connected
+        }
+        if wasConnected { emit(.disconnected(reason: "link lost")) }
+    }
+
     /// Pushes from the radio reach the app only while connected.
     public func deliver(_ frames: [Data]) {
         guard lock.withLock({ connected }) else { return }

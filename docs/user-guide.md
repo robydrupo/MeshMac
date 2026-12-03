@@ -141,10 +141,11 @@ Everything else (scanning, Signal, Live, Map, Packets, channels, settings) only 
 | Problem | Try |
 |---|---|
 | The radio isn't found | Disconnect the phone app; make sure the radio runs the **BLE companion** firmware. |
-| Connection drops | Wait: MeshMac retries every 10 s. Or Radio menu → **Connect**. |
+| Connection drops | Wait: MeshMac reconnects by itself, trying every 10 s. Or Radio menu → **Connect**. |
 | macOS asks for your Keychain password | It protects the history key. A rebuild with a different signature makes macOS ask again: see the [README](../README.md#build-and-run). |
 | A message says "not confirmed" | Check the chat on another device before sending it again. |
 | Ping says "No answer" | Use **Find the Weak Link…**, or try a repeater closer to you. |
+| Something else went wrong | Note the time, then run `scripts/logs.sh` (last hour) or `scripts/logs.sh 15m` in Terminal and attach the output to an issue. It lists Bluetooth events and message *types* only: never text, names, keys or positions. |
 
 ---
 

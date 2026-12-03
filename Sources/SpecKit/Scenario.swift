@@ -305,6 +305,8 @@ public struct AdvertSetup: Sendable, Equatable {
 public enum RadioEvent: Sendable, Equatable {
     case visible(String)
     case disconnects
+    /// `drops the link`: the link drops; the radio stays in reach but is not seen in a scan.
+    case dropsLink
     case advert(AdvertSetup)
     /// `message from=<contact> "<text>" [hops=<n> | route=direct] [snr=<x>]`; `hops` nil and `directRoute`
     /// false = unspecified.

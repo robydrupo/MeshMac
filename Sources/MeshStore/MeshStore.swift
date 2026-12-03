@@ -21,6 +21,16 @@ extension ConnectionState {
         }
     }
 
+    /// The state without the radio's name, for the diagnostic log.
+    var logName: String {
+        switch self {
+        case .disconnected: "disconnected"
+        case .connecting: "connecting"
+        case .connected: "connected"
+        case .reconnecting: "reconnecting"
+        }
+    }
+
     public var isConnected: Bool {
         if case .connected = self { true } else { false }
     }
@@ -414,7 +424,18 @@ public enum Age {
 @MainActor
 @Observable
 public final class MeshStore {
-    public private(set) var connection: ConnectionState = .disconnected
+    public private(set) var connection: ConnectionState = .disconnected {
+        didSet {
+            // The state only, never the radio's name.
+            let state = switch connection {
+            case .disconnected: "disconnected"
+            case .connecting: "connecting"
+            case .connected: "connected"
+            case .reconnecting: "reconnecting"
+            }
+            if state != oldValue.logName { Diagnostics.app.notice("connection: \(state, privacy: .public)") }
+        }
+    }
     /// Radios found while scanning (Bluetooth names).
     public private(set) var devices: [String] = []
     public private(set) var device: DeviceInfo?
@@ -570,10 +591,12 @@ public final class MeshStore {
                     store.update(id, in: chat) { $0.direction = .outgoing(.sent) }
                 }
             } catch ClientError.connectionLost {
+                Diagnostics.app.error("message not confirmed: the link was lost while sending")
                 store.update(id, in: chat) {
                     $0.direction = .outgoing(.unconfirmed(reason: "connection lost while sending, it may have gone out"))
                 }
             } catch ClientError.timeout {
+                Diagnostics.app.error("message not confirmed: the radio did not answer")
                 store.update(id, in: chat) {
                     $0.direction = .outgoing(.unconfirmed(reason: "the radio did not answer, it may have gone out"))
                 }
@@ -754,6 +777,7 @@ public final class MeshStore {
         guard let at = reconnectRetryAt, now() >= at, case .reconnecting(let name) = connection, lastDevice == name
         else { return }
         reconnectRetryAt = nil
+        Diagnostics.app.notice("trying the reconnection again")
         connection = .connecting(name)
         run { store in try await store.connectNow(name, reconnecting: true) }
     }
@@ -853,6 +877,8 @@ public final class MeshStore {
                 lastError = "connection lost: \(reason ?? "no reason given")"
                 connection = .reconnecting(name)
                 client.startScan()
+                // Do not depend on the scan alone: a radio still bonded to this Mac may never show up in one.
+                reconnectRetryAt = now().addingTimeInterval(Self.reconnectRetryInterval)
             } else {
                 connection = .disconnected
             }

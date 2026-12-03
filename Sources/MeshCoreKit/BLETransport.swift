@@ -37,6 +37,11 @@ public final class BLETransport: NSObject, Transport, @unchecked Sendable {
     private var rx: CBCharacteristic?
     private var pendingConnect: CheckedContinuation<Void, Error>?
     private var pendingWrite: CheckedContinuation<Void, Error>?
+    /// Diagnostics: when the current write started, and when the link last carried a frame either way.
+    private var writeStartedAt: Date?
+    private var lastTraffic: Date?
+    private var connectedAt: Date?
+    private let log = Diagnostics.bluetooth
 
     public override init() {
         (events, sink) = AsyncStream.makeStream(of: TransportEvent.self)
@@ -74,8 +79,10 @@ public final class BLETransport: NSObject, Transport, @unchecked Sendable {
                 self.pendingConnect = continuation
                 self.targetName = name
                 if let known = self.discovered[name] {
+                    self.log.notice("connect: radio already known, connecting directly")
                     self.startConnecting(known)
                 } else {
+                    self.log.notice("connect: radio not seen yet, scanning for it")
                     self.wantsScan = true
                     self.scanIfPossible()
                 }
@@ -85,6 +92,7 @@ public final class BLETransport: NSObject, Transport, @unchecked Sendable {
 
     public func disconnect() {
         queue.async {
+            self.log.notice("disconnect requested by the app")
             self.targetName = nil
             self.failPending(TransportError.cancelled)
             let wasConnected = self.rx != nil
@@ -103,14 +111,17 @@ public final class BLETransport: NSObject, Transport, @unchecked Sendable {
                 }
                 let max = min(Self.maxFrameSize, peripheral.maximumWriteValueLength(for: .withResponse))
                 guard frame.count <= max else {
+                    self.log.error("write refused: \(frame.count, privacy: .public) B is over the \(max, privacy: .public) B limit")
                     continuation.resume(throwing: TransportError.frameTooLarge(size: frame.count, max: max))
                     return
                 }
                 guard self.pendingWrite == nil else {
+                    self.log.error("write refused: another write is still in progress")
                     continuation.resume(throwing: TransportError.busy)
                     return
                 }
                 self.pendingWrite = continuation
+                self.writeStartedAt = Date()
                 // With response, as recommended by the spec for reliability.
                 peripheral.writeValue(frame, for: rx, type: .withResponse)
             }
@@ -131,10 +142,12 @@ public final class BLETransport: NSObject, Transport, @unchecked Sendable {
         peripheral.delegate = self
         attempt += 1
         let thisAttempt = attempt
+        log.notice("connecting to the radio (attempt \(thisAttempt, privacy: .public))")
         central.connect(peripheral)
         // CoreBluetooth never gives up on its own: without this, an unreachable radio blocks every later attempt.
         queue.asyncAfter(deadline: .now() + Self.connectTimeout) {
             guard self.attempt == thisAttempt, self.pendingConnect != nil else { return }
+            self.log.error("connect timed out after \(Int(Self.connectTimeout), privacy: .public) s")
             self.release()
             self.pendingConnect?.resume(throwing: TransportError.failed(
                 "the radio did not answer (out of range, switched off, or connected to another device?)"))
@@ -180,6 +193,7 @@ extension BLETransport: CBCentralManagerDelegate {
         default: .unknown
         }
         state = newState
+        log.notice("Bluetooth state: \(String(describing: newState), privacy: .public)")
         sink.yield(.bluetoothState(newState))
         if newState == .poweredOn {
             scanIfPossible()
@@ -196,17 +210,21 @@ extension BLETransport: CBCentralManagerDelegate {
         if announced.insert(name).inserted { sink.yield(.deviceDiscovered(name: name)) }
         discovered[name] = peripheral
         if name == targetName, self.peripheral == nil, pendingConnect != nil {
+            log.notice("radio found in the scan (RSSI \(RSSI.intValue, privacy: .public) dBm)")
             startConnecting(peripheral)
         }
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard peripheral === self.peripheral else { return }  // an attempt already given up
+        connectedAt = Date()
+        log.notice("link up; max write \(peripheral.maximumWriteValueLength(for: .withResponse), privacy: .public) B")
         peripheral.discoverServices([Self.serviceUUID])
     }
 
     public func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         guard peripheral === self.peripheral else { return }
+        log.error("connect failed: \(Diagnostics.describe(error), privacy: .public)")
         self.peripheral = nil
         pendingConnect?.resume(throwing: TransportError.failed(error?.localizedDescription ?? "connection failed"))
         pendingConnect = nil
@@ -216,6 +234,13 @@ extension BLETransport: CBCentralManagerDelegate {
         _ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?
     ) {
         guard peripheral === self.peripheral else { return }  // already released (disconnect, timeout, abort)
+        let now = Date()
+        let up = connectedAt.map { String(format: "%.1f", now.timeIntervalSince($0)) } ?? "?"
+        let quiet = lastTraffic.map { String(format: "%.1f", now.timeIntervalSince($0)) } ?? "?"
+        let writing = writeStartedAt.map { String(format: "a write pending for %.1f s", now.timeIntervalSince($0)) } ?? "no write pending"
+        log.error("link lost: \(Diagnostics.describe(error), privacy: .public); up \(up, privacy: .public) s, last frame \(quiet, privacy: .public) s ago, \(writing, privacy: .public)")
+        connectedAt = nil
+        writeStartedAt = nil
         let reason = error?.localizedDescription
         self.peripheral = nil
         rx = nil
@@ -257,6 +282,7 @@ extension BLETransport: CBPeripheralDelegate {
     ) {
         guard peripheral === self.peripheral, characteristic.uuid == Self.txUUID else { return }
         if let error {
+            log.error("subscribe failed: \(Diagnostics.describe(error), privacy: .public)")
             abortConnection(.failed("cannot subscribe to the radio (pairing refused or PIN wrong?): \(error.localizedDescription)"))
             return
         }
@@ -269,12 +295,21 @@ extension BLETransport: CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard peripheral === self.peripheral, characteristic.uuid == Self.txUUID, error == nil,
               let value = characteristic.value else { return }
+        lastTraffic = Date()
         sink.yield(.frame(value))
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         guard let continuation = pendingWrite else { return }
         pendingWrite = nil
+        let took = writeStartedAt.map { Date().timeIntervalSince($0) } ?? 0
+        writeStartedAt = nil
+        lastTraffic = Date()
+        if let error {
+            log.error("write failed after \(String(format: "%.2f", took), privacy: .public) s: \(Diagnostics.describe(error), privacy: .public)")
+        } else if took > 1 {
+            log.notice("slow write: \(String(format: "%.2f", took), privacy: .public) s")
+        }
         if let error {
             continuation.resume(throwing: TransportError.failed(error.localizedDescription))
         } else {
