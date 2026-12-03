@@ -739,6 +739,7 @@ public final class MeshStore {
             lastError = nil  // a successful (re)connection clears earlier errors (e.g. commands lost when the link dropped)
             heardLog.removeAll()
             nearestHops.removeAll()
+            relayHops.removeAll()
             discovery = nil
             heardPackets.removeAll()
             airtimeSamples.removeAll()
@@ -1635,7 +1636,19 @@ public final class MeshStore {
     private func discoveryAnswer(_ payload: Data, snr: Double) {
         guard let answer = Discovery.answer(payload), answer.tag == discovery?.tag else { return }
         discovery?.answers[answer.publicKey] = (answer.heardMe, snr)
+        noteRelay(answer.publicKey, hops: 0)  // it heard my request and I heard its answer: direct
     }
+
+    /// A repeater (or room server) seen at `hops` from me, by ID or key prefix; ignored if the prefix matches
+    /// several contacts (1-byte IDs are often shared).
+    private func noteRelay(_ prefix: Data, hops: Int) {
+        let matches = contacts.filter { ($0.type == .repeater || $0.type == .room) && $0.publicKey.prefix(prefix.count) == prefix }
+        guard matches.count == 1, let key = matches.first?.publicKey else { return }
+        relayHops[key] = min(relayHops[key] ?? hops, hops)
+    }
+
+    /// Fewest hops at which repeaters were seen relaying or answering a discovery, by key (map only). Memory only.
+    private var relayHops: [Data: Int] = [:]
 
     /// nil if no discovery was sent since connecting.
     public func discoveryStatus(at date: Date) -> DiscoveryStatus? {
@@ -1663,6 +1676,15 @@ public final class MeshStore {
         // Flood: the last path ID is the repeater I heard (Mesh.cpp:348-349). Direct-routed packets have their
         // path consumed on the way (Mesh.cpp:335-340), so they say nothing about who I heard.
         let relay = isFlood && hops > 0 ? packet.path.suffix(packet.pathLength.hashSize) : nil
+        // Every repeater on a flood path: the last one I heard directly, the one before it 1 hop away, and so on.
+        if isFlood, hops > 0, !packet.pathLength.isUnknown {
+            let size = packet.pathLength.hashSize
+            for index in 0..<hops {
+                let start = packet.path.startIndex + index * size
+                guard start + size <= packet.path.endIndex else { break }
+                noteRelay(Data(packet.path[start..<start + size]), hops: hops - 1 - index)
+            }
+        }
         var advertKey: Data?
         if packet.payloadType == MeshPacket.payloadTypeAdvert, let advert = try? FrameCodec.decodeAdvert(packet.payload) {
             if hops == 0 { advertKey = advert.publicKey }
@@ -1709,7 +1731,7 @@ public final class MeshStore {
     public func fewestHops(_ contact: Contact) -> Int? {
         let byKey = nearestHops["key:" + contact.publicKey.map { String(format: "%02x", $0) }.joined()]?.hops
         let byName = nearestHops["name:" + contact.name]?.hops
-        return [byKey, byName].compactMap { $0 }.min()
+        return [byKey, byName, relayHops[contact.publicKey]].compactMap { $0 }.min()
     }
 
     /// Nodes with a position for the map, and how many pass the filter without one. Memory only.
