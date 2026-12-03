@@ -51,7 +51,7 @@ WHEN user pings Monte
 WHEN time passes 1 min
 WHEN user finds the weak link
 WHEN radio ping answer snr=-3.0,-8.0
-WHEN time passes 1 min
+WHEN time passes 30 s
 THEN radio receives
 THEN weak link
   Colle  answered  lowest SNR -8.0
@@ -68,7 +68,7 @@ GIVEN app connected
 WHEN user pings Monte
 WHEN time passes 1 min
 WHEN user finds the weak link
-WHEN time passes 1 min
+WHEN time passes 30 s
 THEN radio receives
 THEN weak link
   Colle  no answer
