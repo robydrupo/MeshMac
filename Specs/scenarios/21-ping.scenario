@@ -11,7 +11,8 @@
 # its first 2 bytes, which every repeater still matches (isHashMatch compares a key prefix).
 # Lines: "<name> answered  round trip <s> s" then "<from> → <to>  SNR <x>  [weakest]" per hop (weakest = the
 # lowest SNR, marked only when the ping went through more than one repeater; the first one on a tie);
-# or "waiting for <name>", "no answer from <name>  lost on the way out or back: the radio can't tell where",
+# or "waiting for <name>  [reached <repeater>]", "no answer from <name>  reached <repeater>, lost after that",
+# "no answer from <name>  lost on the way out or back: the radio can't tell where" (nothing overheard, see 35),
 # "<name> can't be pinged: …", "can't ping this route: …".
 # Ping history: the last 5 finished pings, newest first: "<name>  answered  lowest SNR <x>" or "<name>  no answer".
 # Memory only.
