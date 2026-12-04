@@ -54,6 +54,7 @@ struct RadioCommands: Commands {
                 .disabled(!store.connection.isConnected)
             Button("Discover Nearby Repeaters…") { RadioActions.discover(store) }
                 .disabled(!store.connection.isConnected)
+            Button("Ping a Route…") { openWindow(id: "ping-route") }
             Divider()
             Button("Signal Window") { openWindow(id: "signal") }
                 .keyboardShortcut("s", modifiers: [.command, .shift])

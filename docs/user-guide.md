@@ -84,6 +84,7 @@ Click a repeater in the sidebar (or on the map) to see its details.
 |---|---|
 | Test the route to a repeater | **Ping…** → **Send ping**. |
 | Test the route a message came through | Click the grey line under the message → **Ping This Route…**. |
+| Test a route of your choice | Radio menu → **Ping a Route…** → add repeaters in order with **+**, starting with one marked **heard directly** → **Send Ping…**. It comes back the same way. |
 | Find where a ping got lost | After **No answer** → **Find the Weak Link…**. |
 | Compare before and after a change | Ping again: **Recent pings** lists the last 5. |
 
@@ -133,7 +134,7 @@ The mesh is shared: MeshMac transmits only when you do one of these.
 | Zero-hop advert | — |
 | Flood advert | yes |
 | Discover who hears me | yes |
-| Ping / Ping This Route / Find the Weak Link | yes (shows how many transmissions) |
+| Ping / Ping This Route / Ping a Route / Find the Weak Link | yes (shows how many transmissions) |
 
 Everything else (scanning, Signal, Live, Map, Packets, channels, settings) only listens or talks to your own radio.
 

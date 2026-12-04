@@ -1691,6 +1691,38 @@ public final class MeshStore {
         return (route.map(\.id), route.map(\.label), farthest.label)
     }
 
+    /// What a route can be picked from: repeaters and room servers, those heard directly first (a route should start
+    /// with one), then by name.
+    public var pingRouteChoices: [(name: String, heardDirectly: Bool)] {
+        contacts.filter { $0.type == .repeater || $0.type == .room }
+            .map { (name: $0.name, heardDirectly: $0.routeHops == 0 || $0.isNeighbour) }
+            .sorted { $0.heardDirectly != $1.heardDirectly ? $0.heardDirectly : $0.name < $1.name }
+    }
+
+    /// Pings through the repeaters the user picked, in order, and back the same way, with 4-byte IDs (their keys
+    /// are known). Transmits: the UI asks for confirmation first.
+    public func pingRoute(_ names: [String]) {
+        var picked: [Contact] = []
+        for (i, name) in names.enumerated() {
+            guard let contact = contacts.first(where: { $0.name == name }) else {
+                return startPing(target: "", names: [], ids: [], refusal: .cannotPingRoute("\(name) is not a contact"))
+            }
+            guard contact.type == .repeater || contact.type == .room else {
+                let kind = contact.type == .sensor ? "a sensor" : "a companion"
+                return startPing(target: "", names: [], ids: [], refusal: .cannotPingRoute(
+                    "\(name) is \(kind): only repeaters and room servers pass a ping on"))
+            }
+            if i > 0, names[i - 1] == name {
+                return startPing(target: "", names: [], ids: [], refusal: .cannotPingRoute(
+                    "\(name) twice in a row: a repeater does not pass on a packet it has already passed on"))
+            }
+            picked.append(contact)
+        }
+        guard let last = picked.last else { return }
+        let route = picked + picked.dropLast().reversed()
+        startPing(target: last.name, names: route.map(\.name), ids: route.map { $0.publicKey.prefix(4) }, refusal: nil)
+    }
+
     /// Pings the path of `message` (see `pingRoute`). Transmits: the UI asks for confirmation first.
     public func pingPath(of message: ChatMessage) {
         guard let route = pingRoute(of: message) else {

@@ -26,8 +26,9 @@ written in Swift and SwiftUI.
   — with Discover — the ones that hear you, airtime against the EU 10% duty cycle, farthest nodes, activity.
   A **Live** mode refreshes every 3 seconds to find a better spot for the radio.
 - **Packets:** every packet the radio hears, decoded (type, route, region scope, path, copies).
-- **Node details** with a map, route, ID collisions; **ping** a repeater or the route a message came through, drawn
-  hop by hop with each link's SNR; **find the weak link** when a ping gets no answer.
+- **Node details** with a map, route, ID collisions; **ping** a repeater, the route a message came through or a
+  route of repeaters you pick, drawn hop by hop with each link's SNR; **find the weak link** when a ping gets no
+  answer.
 - **Mesh map** of every node with a known position: icon by type, colour by how it was heard.
 - **Adverts:** zero-hop or flood; for a flood advert, which repeaters passed it on.
 - **Settings** (⌘,) with suggestions from the firmware, the EU rules and what your radio hears: transmit power,

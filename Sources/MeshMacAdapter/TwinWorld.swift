@@ -68,6 +68,7 @@ public final class TwinWorld: SpecWorld {
         case .opensSpotFinder: store.openSpotFinder()
         case .pings(let name): store.ping(name)
         case .findsWeakLink: store.findWeakLink()
+        case .pingsRoute(let names): store.pingRoute(names)
         case .pingsPathOfLastMessage(let target):
             let id: ChatID = switch target {
             case .publicChannel: .publicChannel
@@ -159,6 +160,7 @@ public final class TwinWorld: SpecWorld {
         case .spotFinder: Printers.spotFinder(store)
         case .ping: Printers.ping(store)
         case .pingHistory: Printers.pingHistory(store)
+        case .pingRouteChoices: store.pingRouteChoices.map { $0.name + ($0.heardDirectly ? "  heard directly" : "") }
         case .weakLink: Printers.weakLink(store)
         case .pingProgress: Printers.pingProgress(store)
         case .contactsSync: [store.contactsSync.rawValue]

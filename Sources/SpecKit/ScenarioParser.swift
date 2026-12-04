@@ -243,6 +243,7 @@ private struct Parser {
         if text == "pings path of last message public channel" { return .pingsPathOfLastMessage(.publicChannel) }
         if let name = suffix(text, after: "pings path of last message channel ") { return .pingsPathOfLastMessage(.channel(name)) }
         if let name = suffix(text, after: "pings path of last message ") { return .pingsPathOfLastMessage(.contact(name)) }
+        if let names = suffix(text, after: "pings route ") { return .pingsRoute(try via(names, line: line)) }
         if let name = suffix(text, after: "pings ") { return .pings(name) }
         if let name = suffix(text, after: "replies to ") { return .repliesTo(name) }
         if let args = suffix(text, after: "reacts to ") {
@@ -454,6 +455,7 @@ private struct Parser {
         case "spot finder": return .spotFinder
         case "ping": return .ping
         case "ping history": return .pingHistory
+        case "ping route choices": return .pingRouteChoices
         case "weak link": return .weakLink
         case "ping progress": return .pingProgress
         case "contacts sync": return .contactsSync

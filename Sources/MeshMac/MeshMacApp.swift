@@ -33,6 +33,11 @@ struct MeshMacApp: App {
             MeshMapView(store: store)
         }
         .defaultSize(width: 900, height: 650)
+        // Radio → Ping a Route…: a trace through repeaters the user picks.
+        Window("Ping a Route", id: "ping-route") {
+            PingRouteView(store: store)
+        }
+        .defaultSize(width: 620, height: 640)
         // MeshMac → Settings… (⌘,): the radio's settings.
         Settings {
             SettingsView(store: store)

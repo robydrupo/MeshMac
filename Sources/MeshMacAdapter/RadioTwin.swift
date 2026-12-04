@@ -306,7 +306,8 @@ public final class RadioTwin: @unchecked Sendable {
                 packetCounters = counters
                 return []
             case .pingAnswer(let snrs):
-                guard let trace = lastTrace, snrs.count == trace.path.count + 1 else { return [] }
+                // One SNR per hop (path bytes >> flags & 3), plus my radio's own (MyMesh.cpp onTraceRecv).
+                guard let trace = lastTrace, snrs.count == (trace.path.count >> Int(trace.flags & 0x03)) + 1 else { return [] }
                 return [encode(.push(.traceData(TraceData(
                     tag: trace.tag, auth: 0, flags: trace.flags, path: trace.path, snrs: Array(snrs.dropLast()), finalSNR: snrs.last!))))]
             case .hearsPing(let snrs, let mine):
