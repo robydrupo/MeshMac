@@ -84,7 +84,7 @@ Click a repeater in the sidebar (or on the map) to see its details.
 |---|---|
 | Test the route to a repeater | **Ping…** → **Send ping**. |
 | Test the route a message came through | Click the grey line under the message → **Ping This Route…**. |
-| Test a route of your choice | Radio menu → **Ping a Route…** → add repeaters in order with **+**, starting with one marked **heard directly** → **Send Ping…**. It comes back the same way. |
+| Test a route of your choice | Radio menu → **Ping a Route…** → add repeaters in order with **+** (type in **Filter by name** to find one), starting with one marked **heard directly** → **Send Ping…**. It comes back the same way. |
 | Find where a ping got lost | After **No answer** → **Find the Weak Link…**. |
 | Compare before and after a change | Ping again: **Recent pings** lists the last 5. |
 

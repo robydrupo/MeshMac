@@ -458,11 +458,16 @@ public final class MeshStore {
 
     /// Contacts whose name contains `text` (ignoring case and accents) and, if given, of `type`; sorted by name.
     public func contacts(matching text: String, type: ContactType?) -> [Contact] {
-        let query = text.trimmingCharacters(in: .whitespaces)
-        return contacts
+        contacts
             .filter { type == nil || $0.type == type }
-            .filter { query.isEmpty || $0.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+            .filter { Self.name($0.name, matches: text) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Whether `name` contains `text`, ignoring case, accents and surrounding spaces; an empty text matches all.
+    static func name(_ name: String, matches text: String) -> Bool {
+        let query = text.trimmingCharacters(in: .whitespaces)
+        return query.isEmpty || name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
     }
 
     /// For unit tests only: set the contact list without a radio.
@@ -1693,8 +1698,11 @@ public final class MeshStore {
 
     /// What a route can be picked from: repeaters and room servers, those heard directly first (a route should start
     /// with one), then by name.
-    public var pingRouteChoices: [(name: String, heardDirectly: Bool)] {
-        contacts.filter { $0.type == .repeater || $0.type == .room }
+    public var pingRouteChoices: [(name: String, heardDirectly: Bool)] { pingRouteChoices(matching: "") }
+
+    /// The route choices whose name contains `text` (ignoring case and accents), in the same order.
+    public func pingRouteChoices(matching text: String) -> [(name: String, heardDirectly: Bool)] {
+        contacts.filter { ($0.type == .repeater || $0.type == .room) && Self.name($0.name, matches: text) }
             .map { (name: $0.name, heardDirectly: $0.routeHops == 0 || $0.isNeighbour) }
             .sorted { $0.heardDirectly != $1.heardDirectly ? $0.heardDirectly : $0.name < $1.name }
     }

@@ -21,6 +21,14 @@ import Testing
         #expect(s.contacts(matching: "", type: nil).count == 3)
     }
 
+    @Test func filtersRouteChoicesByName() {
+        let s = store([("XX-ABC-YY Monte Faro", .repeater), ("Città Sala", .room), ("Rocca", .repeater), ("Giulia", .companion)])
+        #expect(s.pingRouteChoices(matching: "faro").map(\.name) == ["XX-ABC-YY Monte Faro"])
+        #expect(s.pingRouteChoices(matching: " CITTA ").map(\.name) == ["Città Sala"])
+        #expect(s.pingRouteChoices(matching: "giulia").isEmpty)
+        #expect(s.pingRouteChoices(matching: "").map(\.name) == ["Città Sala", "Rocca", "XX-ABC-YY Monte Faro"])
+    }
+
     @Test func filtersByType() {
         let s = store([("Rocca", .repeater), ("Giulia", .companion), ("Colle", .repeater), ("Sala", .room)])
         #expect(s.contacts(matching: "", type: .repeater).map(\.name) == ["Colle", "Rocca"])

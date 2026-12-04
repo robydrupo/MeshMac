@@ -7,6 +7,7 @@ struct PingRouteView: View {
     @State private var route: [String] = []
     @State private var sentTarget: String?
     @State private var confirming = false
+    @State private var filter = ""
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -49,7 +50,9 @@ struct PingRouteView: View {
     private var choices: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Repeaters").font(.headline)
-            List(store.pingRouteChoices, id: \.name) { choice in
+            TextField("Filter by name", text: $filter)
+                .textFieldStyle(.roundedBorder)
+            List(store.pingRouteChoices(matching: filter), id: \.name) { choice in
                 HStack {
                     Text(choice.name).lineLimit(1)
                     if choice.heardDirectly {
