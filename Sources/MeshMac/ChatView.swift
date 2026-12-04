@@ -220,11 +220,24 @@ struct MessageRow: View {
                         .help(sender)
                 }
             VStack(alignment: .leading, spacing: 2) {
-                if !grouped || hovering {
-                HStack(spacing: 6) {
+                if !grouped {
                     Text(sender).font(.callout.weight(.semibold)).foregroundStyle(colour)
-                        .opacity(grouped ? 0.6 : 1)
-                    if hovering {
+                }
+                // Actions beside the bubble, hidden but always laid out, so hovering moves nothing.
+                HStack(alignment: .center, spacing: 6) {
+                    Text(message.text)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(store.mentionsMe(message) ? Color.yellow.opacity(0.35) : colour.opacity(0.14),
+                                    in: RoundedRectangle(cornerRadius: 12))
+                        .overlay {
+                            if store.mentionsMe(message) { RoundedRectangle(cornerRadius: 12).stroke(.orange, lineWidth: 1.5) }
+                        }
+                        .contextMenu {
+                            Button("Reply to \(sender)") { onReply(sender) }
+                            reactMenu(sender)
+                        }
+                    HStack(spacing: 6) {
                         Button { onReply(sender) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
                             .buttonStyle(.borderless).font(.caption).labelStyle(.iconOnly)
                             .help("Reply to \(sender) (@[\(sender)])")
@@ -237,20 +250,9 @@ struct MessageRow: View {
                             .font(.caption)
                             .help("React (sends a short message everyone in this chat receives)")
                     }
+                    .opacity(hovering ? 1 : 0)
+                    .allowsHitTesting(hovering)
                 }
-                }
-                Text(message.text)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(store.mentionsMe(message) ? Color.yellow.opacity(0.35) : colour.opacity(0.14),
-                                in: RoundedRectangle(cornerRadius: 12))
-                    .overlay {
-                        if store.mentionsMe(message) { RoundedRectangle(cornerRadius: 12).stroke(.orange, lineWidth: 1.5) }
-                    }
-                    .contextMenu {
-                        Button("Reply to \(sender)") { onReply(sender) }
-                        reactMenu(sender)
-                    }
                 ReactionChips(reactions: message.reactions)
                 HStack(spacing: 6) {
                     if let time = timeText { Text(time) }
