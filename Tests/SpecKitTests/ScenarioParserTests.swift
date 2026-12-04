@@ -240,6 +240,26 @@ import Testing
         ])
     }
 
+    @Test func idSizeVocabulary() throws {
+        let s = try parse("""
+            SCENARIO x
+            GIVEN radio
+              contact Monte type=repeater path=2 via=Colle,Rocca ids=3 bytes
+            WHEN radio hears public message from=Marco "ciao" via=Colle ids=2 bytes snr=1.0
+            THEN packets
+            """)[0]
+        #expect(s.radio?.contacts.first?.idSize == 3)
+        #expect(s.steps.map(\.kind) == [
+            .radio(.hearsPublicMessage(from: "Marco", text: "ciao", via: ["Colle"], snr: 1.0, idSize: 2)),
+            .then(.packets, expected: []),
+        ])
+        #expect(parseError("""
+            SCENARIO x
+            WHEN radio hears public message from=Marco "ciao" via=Colle ids=4 bytes
+            THEN packets
+            """) != nil)
+    }
+
     @Test func pingVocabulary() throws {
         let s = try parse("SCENARIO x\nWHEN user pings Rocca\nWHEN radio ping answer snr=-6.5,-8.0\nTHEN ping\n")[0]
         #expect(s.steps.map(\.kind) == [.user(.pings("Rocca")), .radio(.pingAnswer([-6.5, -8.0])), .then(.ping, expected: [])])

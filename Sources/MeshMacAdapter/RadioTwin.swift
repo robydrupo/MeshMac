@@ -16,8 +16,9 @@ public final class RadioTwin: @unchecked Sendable {
         var latitude: Double?
         var longitude: Double?
         var lastModified: UInt32
-        /// Route bytes (one 1-byte ID per hop); nil = fictional filler.
+        /// Route bytes (one ID of `routeIDSize` bytes per hop); nil = fictional filler.
         var routePath: Data?
+        var routeIDSize = 1
     }
 
     private let lock = NSLock()
@@ -116,7 +117,8 @@ public final class RadioTwin: @unchecked Sendable {
             }
             // Route IDs once every contact has its key (the route may name other contacts).
             for (index, setup) in setup.contacts.enumerated() where !setup.via.isEmpty {
-                contacts[index].routePath = pathIDs(setup.via)
+                contacts[index].routePath = pathIDs(setup.via, size: setup.idSize)
+                contacts[index].routeIDSize = setup.idSize
             }
             airtime = setup.airtime ?? Airtime(tx: 0, rx: 0)
             packetCounters = setup.packets ?? PacketCounters(received: 0, errors: 0)
@@ -344,13 +346,13 @@ public final class RadioTwin: @unchecked Sendable {
                 let payload = ChannelCrypto.encrypt(
                     secret: channel.secret, timestamp: sent.timestamp, text: "\(device.name): \(text)")
                 return [encode(.push(.rxLog(snr: 2.0, rssi: -100, raw: groupTextPacket(payload, via: via))))]
-            case .hearsPublicMessage(let from, let text, let via, let snr, let channelName, let scoped, let region):
+            case .hearsPublicMessage(let from, let text, let via, let snr, let channelName, let scoped, let region, let idSize):
                 // Logged (Dispatcher.cpp:199); then, if the radio has the channel and has not seen it yet,
                 // decrypted and queued for the app (Mesh.cpp:141, MyMesh.cpp:548-565).
                 let slot = channelName.map { name in channels.first { $0.value.name == name }?.key } ?? 0
                 let secret = slot.flatMap { channels[$0]?.secret } ?? Self.channelSecret(channelName ?? "")
                 let payload = ChannelCrypto.encrypt(secret: secret, timestamp: clock.seconds, text: "\(from): \(text)")
-                let rxLog = encode(.push(.rxLog(snr: snr ?? 2.0, rssi: -100, raw: groupTextPacket(payload, via: via, scoped: scoped, region: region))))
+                let rxLog = encode(.push(.rxLog(snr: snr ?? 2.0, rssi: -100, raw: groupTextPacket(payload, via: via, scoped: scoped, region: region, idSize: idSize))))
                 guard let slot, seenGroupTexts.insert(payload).inserted else { return [rxLog] }
                 queuedMessages.append(channelMessageFrame(
                     from: from, text: text, slot: UInt8(slot), hops: via.count, snr: snr ?? 2.0))
@@ -381,7 +383,7 @@ public final class RadioTwin: @unchecked Sendable {
     }
 
     private func frame(for c: TwinContact) -> ContactFrame {
-        let path = c.routeHops.map { PathLength(hops: $0, hashSize: 1) } ?? .unknown
+        let path = c.routeHops.map { PathLength(hops: $0, hashSize: c.routeIDSize) } ?? .unknown
         return ContactFrame(
             publicKey: c.publicKey, type: Self.advertType(c.type), flags: 0, outPathLength: path,
             outPath: c.routePath ?? Data(repeating: 0x11, count: path.byteCount), name: c.name, lastAdvertTimestamp: Self.now,
@@ -402,8 +404,11 @@ public final class RadioTwin: @unchecked Sendable {
     }
 
     /// First key byte of each named node (contact key, or the fictional key of an unknown name).
-    private func pathIDs(_ names: [String]) -> Data {
-        Data(names.map { name in (contacts.first { $0.name == name }?.publicKey ?? Self.key(prefixHex: "", name: name))[0] })
+    /// Each repeater's ID: the first `size` bytes of its key (Packet.h path hashes).
+    private func pathIDs(_ names: [String], size: Int = 1) -> Data {
+        names.reduce(Data()) { ids, name in
+            ids + (contacts.first { $0.name == name }?.publicKey ?? Self.key(prefixHex: "", name: name)).prefix(size)
+        }
     }
 
     /// A direct text message between two other nodes, relayed by flood one hop (Packet.h:21: dest hash,
@@ -416,13 +421,13 @@ public final class RadioTwin: @unchecked Sendable {
 
     /// A group text passed on by `via`, in order: each repeater appends the first byte of its key (Mesh.cpp:349).
     /// Region-scoped packets carry two transport codes (Packet.h:14; fictional values).
-    private func groupTextPacket(_ payload: Data, via: [String], scoped: Bool = false, region: String? = nil) -> Data {
+    private func groupTextPacket(_ payload: Data, via: [String], scoped: Bool = false, region: String? = nil, idSize: Int = 1) -> Data {
         // A region's real code (TransportKeyStore.cpp:4-18), or a fictional one for `scoped=yes`.
         let codes: [UInt16]? = region.map { [RegionScope.code(key: RegionScope.key($0), payloadType: 0x05, payload: payload), 0] }
             ?? (scoped ? [0x1234, 0] : nil)
         return FrameCodec.encode(MeshPacket(
             routeType: codes != nil ? .transportFlood : .flood, payloadType: 0x05, transportCodes: codes,
-            pathLength: PathLength(hops: via.count, hashSize: 1), path: pathIDs(via), payload: payload))
+            pathLength: PathLength(hops: via.count, hashSize: idSize), path: pathIDs(via, size: idSize), payload: payload))
     }
 
     private func describe(_ command: Command) -> String {
@@ -458,9 +463,15 @@ public final class RadioTwin: @unchecked Sendable {
         case .getAutoAddConfig: return "get_autoadd_config"
         case .getDefaultFloodScope: return "get_default_flood_scope"
         case .getBattAndStorage: return "get_batt_and_storage"
-        case .sendTracePath(_, _, _, let path):
-            let names = path.map { id in contacts.first { $0.publicKey.first == id }?.name ?? String(format: "?%02x", id) }
-            return "send_trace  via " + names.joined(separator: ", ")
+        case .sendTracePath(_, _, let flags, let path):
+            // Read as the repeaters do: IDs of 1 << (flags & 3) bytes (Mesh.cpp:50-56).
+            let size = 1 << Int(flags & 0x03)
+            let names = stride(from: 0, to: path.count, by: size).map { offset in
+                let id = path.dropFirst(offset).prefix(size)
+                return contacts.first { $0.publicKey.starts(with: id) }?.name
+                    ?? "?" + id.map { String(format: "%02x", $0) }.joined()
+            }
+            return "send_trace  via " + names.joined(separator: ", ") + (size == 1 ? "" : "  \(size)-byte IDs")
         case .getStats(let type):
             return "get_stats  \(type == 1 ? "radio" : type == 2 ? "packets" : String(type))"
         case .sendControlData(let payload):

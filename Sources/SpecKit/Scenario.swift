@@ -175,6 +175,8 @@ public struct ContactSetup: Sendable, Equatable {
     public var key: String?
     /// Repeaters on its route, from my side outward; empty = unspecified.
     public var via: [String] = []
+    /// Bytes per repeater ID on its route (`ids=<n> bytes`): 1, 2 or 3.
+    public var idSize = 1
 
     public init(
         name: String, type: NodeType, path: Int, latitude: Double? = nil, longitude: Double? = nil,
@@ -340,11 +342,11 @@ public enum RadioEvent: Sendable, Equatable {
     case hearsMyMessage(text: String, via: [String])
     /// `hears my advert via=<a>[,<b>…]`: a copy of my last flood advert, passed on by those repeaters.
     case hearsMyAdvert(via: [String])
-    /// `hears public message from=<name> "<text>" via=…`: someone else's public message.
+    /// `hears public message from=<name> "<text>" via=… [ids=<n> bytes]`: someone else's public message.
     /// `via` empty = heard straight from the sender; nil channel = Public.
     case hearsPublicMessage(
         from: String, text: String, via: [String], snr: Double? = nil, channel: String? = nil, scoped: Bool = false,
-        region: String? = nil)
+        region: String? = nil, idSize: Int = 1)
 }
 
 /// `THEN <projection>`

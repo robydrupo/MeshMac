@@ -1715,10 +1715,19 @@ public final class MeshStore {
         weakLinkRefusal = nil
         pingOverheard = []
         guard refusal == nil else { return }
+        let trace = Self.tracePath(ids)
         run { store in
-            let timeout = try await store.client.sendTracePath(tag: tag, path: ids.reduce(Data(), +), hashSize: ids.first?.count ?? 1)
+            let timeout = try await store.client.sendTracePath(tag: tag, path: trace.path, hashSize: trace.size)
             if store.ping?.tag == tag { store.ping?.timeout = TimeInterval(timeout) / 1000 }
         }
+    }
+
+    /// A trace carries IDs of 1, 2 or 4 bytes only (flags & 3, Mesh.cpp:50): longer IDs are cut to the largest of
+    /// those that fits, e.g. a 3-byte mesh's IDs to 2 bytes. A repeater matches any prefix of its key.
+    static func tracePath(_ ids: [Data]) -> (path: Data, size: Int) {
+        let shortest = ids.map(\.count).min() ?? 1
+        let size = shortest >= 4 ? 4 : shortest >= 2 ? 2 : 1
+        return (ids.reduce(Data()) { $0 + $1.prefix(size) }, size)
     }
 
     private func traceArrived(_ trace: TraceData) {
@@ -1859,8 +1868,9 @@ public final class MeshStore {
         let ids = Array(link.ids.prefix(k)) + link.ids.prefix(k - 1).reversed()
         let tag = UInt32.random(in: 1...UInt32.max)
         weakLink?.current = WeakLinkPiece(tag: tag, sentAt: now(), timeout: nil)
+        let trace = Self.tracePath(ids)
         run { store in
-            let timeout = try await store.client.sendTracePath(tag: tag, path: ids.reduce(Data(), +), hashSize: ids.first?.count ?? 1)
+            let timeout = try await store.client.sendTracePath(tag: tag, path: trace.path, hashSize: trace.size)
             if store.weakLink?.current?.tag == tag { store.weakLink?.current?.timeout = TimeInterval(timeout) / 1000 }
         }
     }

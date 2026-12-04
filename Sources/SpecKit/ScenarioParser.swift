@@ -161,7 +161,8 @@ private struct Parser {
             guard tokens.count >= 2, !tokens[1].text.contains("=") else {
                 throw error(line, "contact needs a name")
             }
-            let args = try keyValues(tokens.dropFirst(2), allowed: ["type", "path", "lat", "lon", "heard", "key", "via"], line: line)
+            let (rest, idSize) = try idSize(tokens.dropFirst(2), line: line)
+            let args = try keyValues(rest, allowed: ["type", "path", "lat", "lon", "heard", "key", "via"], line: line)
             let route = try args["via"].map { try via($0, line: line) } ?? []
             if !route.isEmpty, route.count != (Int(args["path"] ?? "") ?? -1) {
                 throw error(line, "via= must name as many repeaters as path=")
@@ -176,6 +177,7 @@ private struct Parser {
                 key: args["key"]
             ))
             current!.radio!.contacts[current!.radio!.contacts.count - 1].via = route
+            current!.radio!.contacts[current!.radio!.contacts.count - 1].idSize = idSize
         case "airtime":
             current!.radio!.airtime = try airtime(tokens.dropFirst(), line: line)
         case "packets":
@@ -324,12 +326,13 @@ private struct Parser {
             guard tokens.count >= 2, !tokens[0].isQuoted, let from = suffix(tokens[0].text, after: "from="),
                   tokens[1].isQuoted
             else { throw error(line, "expected hears public message from=<name> \"<text>\" via=…: \(text)") }
-            let kv = try keyValues(tokens.dropFirst(2), allowed: ["via", "snr", "channel", "scoped", "region"], line: line)
+            let (rest, idSize) = try idSize(tokens.dropFirst(2), line: line)
+            let kv = try keyValues(rest, allowed: ["via", "snr", "channel", "scoped", "region"], line: line)
             if let scoped = kv["scoped"], scoped != "yes" { throw error(line, "scoped= must be yes: \(scoped)") }
             return .hearsPublicMessage(
                 from: from, text: tokens[1].text, via: try kv["via"].map { try via($0, line: line) } ?? [],
                 snr: try kv["snr"].map { try double($0, line: line) }, channel: kv["channel"], scoped: kv["scoped"] == "yes",
-                region: kv["region"])
+                region: kv["region"], idSize: idSize)
         }
         for (prefix, mine) in [("discovery answer ", true), ("overhears discovery answer ", false)] {
             guard let args = suffix(text, after: prefix) else { continue }
@@ -526,6 +529,18 @@ private struct Parser {
         if inQuotes { throw error(line, "unterminated quote: \(text)") }
         flush()
         return tokens
+    }
+
+    /// Takes `ids=<n> bytes` (bytes per repeater ID: 1, 2 or 3) out of `tokens`; 1 when absent.
+    func idSize(_ tokens: ArraySlice<Token>, line: Int) throws -> (ArraySlice<Token>, Int) {
+        guard let at = tokens.firstIndex(where: { !$0.isQuoted && $0.text.hasPrefix("ids=") }) else { return (tokens, 1) }
+        let next = tokens.index(after: at)
+        guard let size = Int(tokens[at].text.dropFirst(4)), (1...3).contains(size),
+              next < tokens.endIndex, ["byte", "bytes"].contains(tokens[next].text)
+        else { throw error(line, "expected ids=<1|2|3> bytes, got: \(tokens[at].text)") }
+        var rest = tokens
+        rest.removeSubrange(at...next)
+        return (rest, size)
     }
 
     func keyValues(_ tokens: ArraySlice<Token>, allowed: Set<String>, line: Int) throws -> [String: String] {
