@@ -6,6 +6,7 @@ Diagrams are [Mermaid](https://mermaid.js.org): they render on GitHub, in VS Cod
 
 ## 1. Goals and constraints
 - Native macOS 14+ app, Swift 6, SwiftUI, no external dependencies.
+- An iOS 17+ app, **Mesh iOS**, for personal use (signed with a free Personal Team, no App Store), shares the same core.
 - Talks to a MeshCore Companion radio (BLE firmware) over the Nordic UART Service.
 - Protocol logic is testable without UI and without the radio.
 - The protocol is never invented: byte layouts come from the official spec, checked against real captures.
@@ -51,6 +52,16 @@ flowchart TB
 `scripts/make-app.sh` turns the `MeshMac` executable into a signed, sandboxed `MeshMac.app`
 (`packaging/`: Info.plist, icon, entitlements for App Sandbox, Bluetooth and outgoing network for map tiles).
 No separate Xcode project is needed; `Package.swift` opens directly in Xcode.
+
+### Two platforms, one core
+`MeshCoreKit` and `MeshStore` build for macOS and iOS and hold all behaviour; the scenarios test them, so they cover
+both apps. `scripts/check-ios.sh` builds the core for iOS: run it next to `swift test`.
+Planned, one step at a time:
+- `MeshUI`: SwiftUI views shared by both apps (no AppKit/UIKit; small platform shims in one file).
+- `MeshMac`: macOS shell only: app, windows, menus and shortcuts, Settings scene, split-view layout.
+- `iOS/` Mesh iOS: a small Xcode project with the iOS shell (tabs, navigation, Info.plist, background Bluetooth).
+
+A shell only does layout and platform plumbing; anything both apps need goes into `MeshStore` or `MeshUI`.
 
 ## 3. Layers and data flow
 
