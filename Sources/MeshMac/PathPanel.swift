@@ -49,7 +49,7 @@ struct PathPanel: View {
                             Spacer()
                             PingStatusText(store: store, target: route.target, date: timeline.date)
                         }
-                        RouteDiagram(store: store, target: route.target)
+                        RouteDiagram(store: store, target: route.target, date: timeline.date)
                         if case .noAnswer(let name) = store.pingStatus(at: timeline.date), name == route.target {
                             WeakLinkSection(store: store, date: timeline.date)
                         }

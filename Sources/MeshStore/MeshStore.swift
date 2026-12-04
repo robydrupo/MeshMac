@@ -1789,21 +1789,31 @@ public final class MeshStore {
 
     public enum HopProgress: Sendable, Equatable {
         case snr(Double)
-        case waiting
         case notHeard
     }
 
-    /// Every hop of the current ping's route: its SNR when known (overheard copy or answer), else waiting, or not
-    /// heard once the ping got no answer.
+    /// The last repeater an overheard copy of the current ping told about, while it waits or after no answer.
+    public func pingReached(at date: Date) -> String? {
+        guard let ping, !pingOverheard.isEmpty, pingOverheard.count <= ping.names.count else { return nil }
+        switch pingStatus(at: date) {
+        case .waiting, .noAnswer: return ping.names[pingOverheard.count - 1]
+        default: return nil
+        }
+    }
+
+    /// The route drawing: every hop of the current ping with its SNR, or not heard. Only what is known: the answer,
+    /// or after no answer the hops an overheard copy told about. Empty while waiting, and when nothing was heard.
     public func pingProgress(at date: Date) -> [(from: String, to: String, state: HopProgress)] {
         guard let ping, ping.refusal == nil else { return [] }
-        let stops = ["me"] + ping.names + ["me"]
         let known: [Double]
-        if let answer = ping.answer { known = answer.snrs + [answer.finalSNR] } else { known = pingOverheard }
-        let unknown: HopProgress
-        if case .noAnswer = pingStatus(at: date) { unknown = .notHeard } else { unknown = .waiting }
+        switch pingStatus(at: date) {
+        case .answered: known = ping.answer.map { $0.snrs + [$0.finalSNR] } ?? []
+        case .noAnswer where !pingOverheard.isEmpty: known = pingOverheard
+        default: return []
+        }
+        let stops = ["me"] + ping.names + ["me"]
         return zip(stops, stops.dropFirst()).enumerated().map { i, hop in
-            (from: hop.0, to: hop.1, state: i < known.count ? .snr(known[i]) : unknown)
+            (from: hop.0, to: hop.1, state: i < known.count ? .snr(known[i]) : .notHeard)
         }
     }
 

@@ -168,8 +168,13 @@ public enum Printers {
         case nil: []
         case .cannotPing(let name): ["\(name) can't be pinged: only repeaters and room servers pass a ping on"]
         case .cannotPingRoute(let reason): ["can't ping this route: \(reason)"]
-        case .waiting(let name): ["waiting for \(name)"]
-        case .noAnswer(let name): ["no answer from \(name)  lost on the way out or back: the radio can't tell where"]
+        case .waiting(let name): ["waiting for \(name)" + (store.pingReached(at: store.now()).map { "  reached \($0)" } ?? "")]
+        case .noAnswer(let name):
+            if let reached = store.pingReached(at: store.now()) {
+                ["no answer from \(name)  reached \(reached), lost after that"]
+            } else {
+                ["no answer from \(name)  lost on the way out or back: the radio can't tell where"]
+            }
         case .answered(let name, let roundTrip, let hops):
             ["\(name) answered  round trip \(String(format: "%.1f", roundTrip)) s"]
                 + hops.map { "\($0.from) → \($0.to)  SNR \(String(format: "%.1f", $0.snr))" + ($0.weakest ? "  weakest" : "") }
@@ -199,7 +204,6 @@ public enum Printers {
         store.pingProgress(at: store.now()).map { hop in
             let state = switch hop.state {
             case .snr(let snr): "SNR \(String(format: "%.1f", snr))"
-            case .waiting: "waiting"
             case .notHeard: "not heard"
             }
             return "\(hop.from) → \(hop.to)  \(state)"

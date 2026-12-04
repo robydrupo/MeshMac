@@ -1,54 +1,45 @@
 import MeshStore
 import SwiftUI
 
-/// The last ping to `target` as a "subway line" (see `RouteCanvas`), fed from the Store.
+/// The last ping to `target` as a "subway line" (see `RouteCanvas`), fed from the Store. Drawn only once something
+/// is known: the answer, or after no answer the hops an overheard copy told about.
 struct RouteDiagram: View {
     let store: MeshStore
     let target: String
+    let date: Date
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !waiting(at: .now))) { timeline in
-            let hops = store.pingProgress(at: timeline.date)
-            if hops.count >= 2, hops.count % 2 == 0, matchesTarget(at: timeline.date) {
-                RouteCanvas(
-                    links: hops.map { hop in
-                        let state: RouteCanvas.LinkState = switch hop.state {
-                        case .snr(let snr): .snr(snr)
-                        case .waiting: .waiting
-                        case .notHeard: .notHeard
-                        }
-                        return RouteCanvas.Link(from: hop.from, to: hop.to, state: state)
-                    },
-                    weakest: weakestIndex(at: timeline.date),
-                    waiting: waiting(at: timeline.date),
-                    date: timeline.date)
-            }
+        let hops = store.pingProgress(at: date)
+        if hops.count >= 2, hops.count % 2 == 0, matchesTarget {
+            RouteCanvas(
+                links: hops.map { hop in
+                    let state: RouteCanvas.LinkState = switch hop.state {
+                    case .snr(let snr): .snr(snr)
+                    case .notHeard: .notHeard
+                    }
+                    return RouteCanvas.Link(from: hop.from, to: hop.to, state: state)
+                },
+                weakest: weakestIndex)
         }
     }
 
-    private func matchesTarget(at date: Date) -> Bool {
+    private var matchesTarget: Bool {
         switch store.pingStatus(at: date) {
-        case .waiting(let name), .noAnswer(let name), .answered(let name, _, _): name == target
+        case .noAnswer(let name), .answered(let name, _, _): name == target
         default: false
         }
     }
 
-    private func waiting(at date: Date) -> Bool {
-        if case .waiting(let name) = store.pingStatus(at: date) { name == target } else { false }
-    }
-
-    private func weakestIndex(at date: Date) -> Int? {
+    private var weakestIndex: Int? {
         if case .answered(_, _, let hops) = store.pingStatus(at: date) { hops.firstIndex { $0.weakest } } else { nil }
     }
 }
 
 /// A ping's route as a "subway line": one station per stop on the way out, the out lane above (→) and the way back
-/// below (←). Each link is coloured by its SNR, dashed while unknown, ✕ when not heard. While waiting, a faint dot
-/// slides along the first unknown link: an estimate, as the radio only reports hops it has overheard or the answer.
+/// below (←). Each link is coloured by its SNR, dotted with ✕ when not heard.
 struct RouteCanvas: View {
     enum LinkState: Equatable {
         case snr(Double)
-        case waiting
         case notHeard
         var isKnown: Bool { if case .snr = self { true } else { false } }
     }
@@ -61,8 +52,6 @@ struct RouteCanvas: View {
     /// Out and back, in order: me → R1 … → target → … R1 → me.
     let links: [Link]
     let weakest: Int?
-    let waiting: Bool
-    let date: Date
 
     private static let margin: CGFloat = 12
     private static let height: CGFloat = 124
@@ -106,8 +95,6 @@ struct RouteCanvas: View {
                 context.stroke(path, with: .color(Self.colour(snr)), style: StrokeStyle(lineWidth: Self.width(snr), lineCap: .round))
                 let label = (i == weakest ? "⚠ " : "") + String(format: "%.1f", snr)
                 context.draw(Text(label).font(.caption2.monospacedDigit().bold()).foregroundStyle(Self.colour(snr)), at: mid)
-            case .waiting:
-                context.stroke(path, with: .color(.secondary.opacity(0.5)), style: StrokeStyle(lineWidth: 2, dash: [4, 4]))
             case .notHeard:
                 context.stroke(path, with: .color(.secondary.opacity(0.35)), style: StrokeStyle(lineWidth: 2, dash: [2, 5]))
                 context.draw(Text("✕").font(.caption2).foregroundStyle(.red.opacity(0.7)), at: mid)
@@ -119,13 +106,6 @@ struct RouteCanvas: View {
             arrow.addLine(to: tip)
             arrow.addLine(to: CGPoint(x: tip.x + (out ? -4 : 4), y: y + 4))
             context.stroke(arrow, with: .color(.primary.opacity(0.45)), lineWidth: 1.2)
-        }
-        if waiting, let next = links.firstIndex(where: { $0.state == .waiting }) {
-            let (a, b, out) = ends(next)
-            let phase = CGFloat(date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6)
-            let point = CGPoint(x: x(a) + (x(b) - x(a)) * phase, y: out ? Self.outY : Self.backY)
-            context.fill(Path(ellipseIn: CGRect(x: point.x - 5, y: point.y - 5, width: 10, height: 10)),
-                         with: .color(.accentColor.opacity(0.45)))
         }
         for (s, name) in stations.enumerated() {
             let rect = CGRect(x: x(s) - 10, y: Self.stationY - 10, width: 20, height: 20)
@@ -144,7 +124,6 @@ struct RouteCanvas: View {
         links.map { link in
             switch link.state {
             case .snr(let snr): "\(link.from) to \(link.to): SNR \(String(format: "%.1f", snr))"
-            case .waiting: "\(link.from) to \(link.to): waiting"
             case .notHeard: "\(link.from) to \(link.to): not heard"
             }
         }.joined(separator: ". ")

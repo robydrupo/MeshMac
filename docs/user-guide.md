@@ -96,8 +96,11 @@ Click a repeater in the sidebar (or on the map) to see its details.
 
 - **Green** = good, **orange** = getting weak, **red** = at the limit. The number is the SNR.
 - **⚠** = the weakest link.
-- **Dashed** = not known yet. The moving dot is only an estimate.
 - **✕** = no answer and nobody reported this link.
+
+**While you wait** there is no drawing: your radio only hears the ping pass repeaters in its own range, so the rest
+is known only from the answer. If it hears one, the status says **reached Rocca**. With **No answer · reached Rocca,
+lost after that**, the drawing shows the part that was heard.
 
 Only repeaters and room servers pass a ping on: companions can't be pinged.
 
@@ -144,7 +147,7 @@ Everything else (scanning, Signal, Live, Map, Packets, channels, settings) only 
 | Connection drops | Wait: MeshMac reconnects by itself, trying every 10 s. Or Radio menu → **Connect**. |
 | macOS asks for your Keychain password | It protects the history key. A rebuild with a different signature makes macOS ask again: see the [README](../README.md#build-and-run). |
 | A message says "not confirmed" | Check the chat on another device before sending it again. |
-| Ping says "No answer" | Use **Find the Weak Link…**, or try a repeater closer to you. |
+| Ping says "No answer" | "reached …" tells you the last repeater heard passing it on. Use **Find the Weak Link…**, or try a repeater closer to you. |
 | Something else went wrong | Note the time, then run `scripts/logs.sh` (last hour) or `scripts/logs.sh 15m` in Terminal and attach the output to an issue. It lists Bluetooth events and message *types* only: never text, names, keys or positions. |
 
 ---

@@ -16,7 +16,7 @@ struct PingSection: View {
                 Spacer()
                 PingStatusText(store: store, target: contact.name, date: date)
             }
-            RouteDiagram(store: store, target: contact.name)
+            RouteDiagram(store: store, target: contact.name, date: date)
             if case .noAnswer(let name) = store.pingStatus(at: date), name == contact.name {
                 WeakLinkSection(store: store, date: date)
             }
@@ -35,11 +35,18 @@ struct PingStatusText: View {
 
     var body: some View {
         switch store.pingStatus(at: date) {
-        case .waiting(let name) where name == target: Text("Waiting for an answer…").foregroundStyle(.secondary)
+        case .waiting(let name) where name == target:
+            Text("Waiting for an answer…" + (store.pingReached(at: date).map { " reached \($0)" } ?? ""))
+                .foregroundStyle(.secondary)
+                .help("Only repeaters your radio can hear are seen passing the ping on; the rest is known from the answer.")
         case .noAnswer(let name) where name == target:
-            Text("No answer")
-                .foregroundStyle(.red)
-                .help("Lost on the way out or back: the radio can't tell where.")
+            if let reached = store.pingReached(at: date) {
+                Text("No answer · reached \(reached), lost after that").foregroundStyle(.red)
+            } else {
+                Text("No answer")
+                    .foregroundStyle(.red)
+                    .help("Lost on the way out or back: the radio can't tell where.")
+            }
         case .answered(let name, let roundTrip, _) where name == target:
             Text("Answered · round trip \(roundTrip, specifier: "%.1f") s").foregroundStyle(.green)
         case .cannotPingRoute(let reason): Text("Can't ping this route: \(reason)").foregroundStyle(.secondary)
