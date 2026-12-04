@@ -7,6 +7,8 @@
 # A message's path can be pinged too: the repeaters it came through, from the one I heard to the one nearest the
 # sender, and back the same way (the sender itself is not on it: companions do not pass a ping on). The ping uses
 # the IDs in the path, so a shared ID ("A or B?") or an unknown one ("?<hex>") still works.
+# A trace carries IDs of 1, 2 or 4 bytes (flags & 3, Mesh.cpp:50): on a mesh with 3-byte IDs, each is shortened to
+# its first 2 bytes, which every repeater still matches (isHashMatch compares a key prefix).
 # Lines: "<name> answered  round trip <s> s" then "<from> → <to>  SNR <x>  [weakest]" per hop (weakest = the
 # lowest SNR, marked only when the ping went through more than one repeater; the first one on a tie);
 # or "waiting for <name>", "no answer from <name>  lost on the way out or back: the radio can't tell where",
@@ -185,3 +187,25 @@ THEN ping history
   Rocca  answered  lowest SNR -4.0
   Rocca  answered  lowest SNR -3.0
   Rocca  answered  lowest SNR -2.0
+
+SCENARIO A message path heard with 3-byte IDs is pinged with 2-byte IDs
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN radio hears public message from=Marco "ciao" via=Colle,Rocca ids=3 bytes
+WHEN user pings path of last message public channel
+THEN radio receives
+  send_trace  via Rocca, Colle, Rocca  2-byte IDs
+
+SCENARIO A repeater reached with 3-byte IDs is pinged with 2-byte IDs
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Colle type=repeater path=0
+  contact Rocca type=repeater path=1
+  contact Monte type=repeater path=2 via=Colle,Rocca ids=3 bytes
+GIVEN app connected
+WHEN user pings Monte
+THEN radio receives
+  send_trace  via Colle, Rocca, Monte, Rocca, Colle  2-byte IDs

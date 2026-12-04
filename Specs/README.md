@@ -29,8 +29,9 @@ GIVEN radio                        # initial state of the radio's digital twin
   device name=<name> key=<short hex> [freq=<MHz>] [lat=<deg> lon=<deg>] [model=<model, _ for spaces>] [firmware=<protocol version>]
                                    # freq default 869.618; lat/lon = my position; model as in DEVICE_INFO;
                                    # firmware default 14 (older versions refuse newer commands)
-  contact <name> type=<companion|repeater|room> path=<n> [lat=<..> lon=<..>] [heard=<n>m|h|d] [key=<short hex>] [via=<repeater>[,…]]
+  contact <name> type=<companion|repeater|room> path=<n> [lat=<..> lon=<..>] [heard=<n>m|h|d] [key=<short hex>] [via=<repeater>[,…] [ids=<n> bytes]]
                                    # heard = how long ago the radio last heard it (default: just now)
+                                   # ids = bytes per repeater ID on its route (1, 2 or 3; default 1)
   queued channel message from=<name> "<text>"   # waiting in the radio's queue (public channel)
   drops the link after the next message         # it receives (and transmits) the next message, then the link drops before its answer
   drops the link during the next message        # it receives (and transmits) the next message, but the link drops before the write completes
@@ -104,7 +105,7 @@ THEN <projection>                  # expected text, compared line by line
 | `hears packet` | `snr=<x> [to=me]` (a direct message relayed one hop, between other nodes or, with `to=me`, addressed to me) |
 | `hears my message` | `"<text>" via=<repeater>[,<repeater>…]` (a copy of my last channel message with that text, in the channel I sent it to, passed on by those repeaters in that order) |
 | `hears my advert` | `via=<repeater>[,…]` (a copy of my last flood advert, passed on by those repeaters in that order) |
-| `hears public message` | `from=<name> "<text>" [via=<repeater>[,…]] [snr=<x>] [channel=<name>] [scoped=yes \| region=<name>]` (someone else's channel message, passed on by those repeaters; no `via` = heard straight from the sender; default channel Public; a channel the radio does not have is heard but not delivered; `scoped=yes` = region-scoped with a fictional code, `region=<name>` = scoped with that region's real code). Hearing the same message again delivers nothing new (the radio drops duplicates) |
+| `hears public message` | `from=<name> "<text>" [via=<repeater>[,…] [ids=<n> bytes]] [snr=<x>] [channel=<name>] [scoped=yes \| region=<name>]` (someone else's channel message, passed on by those repeaters; no `via` = heard straight from the sender; default channel Public; a channel the radio does not have is heard but not delivered; `scoped=yes` = region-scoped with a fictional code, `region=<name>` = scoped with that region's real code; `ids` = bytes per repeater ID in its path, 1, 2 or 3, default 1). Hearing the same message again delivers nothing new (the radio drops duplicates) |
 | `message` | `from=<contact> "<text>" [hops=<n> \| route=direct] [snr=<x>]` (a direct message; `route=direct` = it came over a known route) |
 | `channel message` | `from=<name> "<text>" [channel=<name>]` (default: Public) |
 | `delivery ack` | `<message text>` |
@@ -119,7 +120,7 @@ THEN <projection>                  # expected text, compared line by line
 | `neighbours` | `<name>  <type>  SNR <x>`: contacts whose **last advert** arrived with 0 hops, with that advert's SNR (sorted by SNR descending) |
 | `channels` | `<slot>  <name>` for each channel slot in use, in slot order |
 | `chat <contact>` / `chat public channel` / `chat channel <name>` | `> <text>  [sent\|delivered]` for mine, `< <sender>: <text>` for others. Public messages of mine add who passed them on: `[sent, repeated by <names>]` (first repeater on each copy's path, sorted; `A or B?` when an ID matches several; `an unknown repeater` when it matches none), or `[sent, no repeat heard here]` after 1 min without a copy heard by my radio. Reactions (Specs/codec/reactions.md) are not chat lines: matched ones are shown by `reactions`; one whose message is not in the chat is `< <sender> reacted <emoji> to a message from <name> that is not here` |
-| `radio receives` | commands sent to the radio since the last `WHEN`, one per line, with semantic names (e.g. `send_text  to=Rocca  "hi"`). The codec maps names to the official spec codes. |
+| `radio receives` | commands sent to the radio since the last `WHEN`, one per line, with semantic names (e.g. `send_text  to=Rocca  "hi"`). The codec maps names to the official spec codes. A ping reads `send_trace  via <name>[, …]`, its route read in IDs of the size it declares, then `  <n>-byte IDs` when that size is not 1. |
 | `reception` | `heard  <n> packets in the last 10 min`, then `last  <age>  SNR <x>` or `last  never`, then any `warning  …` lines (60 min of silence; frequency, bandwidth or spreading factor different from EU/UK Narrow 869.618 MHz / 62.5 kHz / SF8) |
 | `last heard` | `<name>  <age>` per contact (sorted by name): when the radio last heard it (advert, message or route). Editing a contact from a phone app also refreshes it. |
 | `message details <contact>` / `public channel` / `channel <name>` | one line per incoming message: `<sender>: <text>  <details>`, details = `via <repeater> · <n> hop(s) · SNR <x>` (repeater named as in `chat`; `via` only for channel messages whose packet was heard), `direct from sender · SNR <x>` (0 hops) or `direct route · SNR <x>` |
