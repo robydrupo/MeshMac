@@ -1714,8 +1714,10 @@ public final class MeshStore {
         weakLink = nil
         weakLinkRefusal = nil
         pingOverheard = []
+        pingNoAnswerLogged = false
         guard refusal == nil else { return }
         let trace = Self.tracePath(ids)
+        Diagnostics.app.notice("ping: sent, \(ids.count, privacy: .public) hops to pass on, \(trace.size, privacy: .public)-byte IDs")
         run { store in
             let timeout = try await store.client.sendTracePath(tag: tag, path: trace.path, hashSize: trace.size)
             if store.ping?.tag == tag { store.ping?.timeout = TimeInterval(timeout) / 1000 }
@@ -1730,11 +1732,22 @@ public final class MeshStore {
         return (ids.reduce(Data()) { $0 + $1.prefix(size) }, size)
     }
 
+    /// Whether the current ping's "no answer" is already in the diagnostic log.
+    @ObservationIgnored private var pingNoAnswerLogged = false
+
+    /// Logs once that the current ping got no answer, and how far an overheard copy said it got (counts only).
+    private func logPingNoAnswer() {
+        guard !pingNoAnswerLogged, let ping, case .noAnswer = pingStatus(at: now()) else { return }
+        pingNoAnswerLogged = true
+        Diagnostics.app.notice("ping: no answer after \(self.now().timeIntervalSince(ping.sentAt), format: .fixed(precision: 0), privacy: .public) s; last copy overheard: passed on by \(self.pingOverheard.count, privacy: .public) of \(ping.ids.count, privacy: .public)")
+    }
+
     private func traceArrived(_ trace: TraceData) {
         if weakLink?.current?.tag == trace.tag { weakLinkPieceAnswered(trace); return }
-        guard ping?.tag == trace.tag, ping?.answer == nil else { return }
+        guard let sentAt = ping?.sentAt, ping?.tag == trace.tag, ping?.answer == nil else { return }
         ping?.answer = trace
         ping?.answeredAt = now()
+        Diagnostics.app.notice("ping: answered after \(self.now().timeIntervalSince(sentAt), format: .fixed(precision: 1), privacy: .public) s")
     }
 
     public func pingStatus(at date: Date) -> PingStatus? {
@@ -1785,6 +1798,7 @@ public final class MeshStore {
         let tag = packet.payload.prefix(4).enumerated().reduce(UInt32(0)) { $0 | UInt32($1.element) << (8 * $1.offset) }
         guard tag == ping.tag, packet.path.count > pingOverheard.count else { return }
         pingOverheard = packet.path.map { Double(Int8(bitPattern: $0)) / 4 }
+        Diagnostics.app.notice("ping: copy overheard, passed on by \(packet.path.count, privacy: .public) of \(ping.ids.count, privacy: .public)")
     }
 
     public enum HopProgress: Sendable, Equatable {
@@ -1987,6 +2001,7 @@ public final class MeshStore {
     /// Periodic work (the UI calls it every few seconds): reads the radio's counters once a minute.
     public func tick() {
         retryReconnection()
+        logPingNoAnswer()
         guard connection.isConnected, capabilities.supports(.discoveryAndStats) else { return }
         if spotFinderOpen, lastLivePoll.map({ now().timeIntervalSince($0) >= Self.liveInterval }) ?? true { pollLive() }
         if let last = airtimeSamples.last, now().timeIntervalSince(last.date) < Self.airtimeInterval { return }
