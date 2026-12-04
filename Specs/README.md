@@ -77,7 +77,7 @@ THEN <projection>                  # expected text, compared line by line
 | `removes channel` | `<name>`, confirmed |
 | `filters the map to` | `heard directly`, `all heard` or `everything` (default) |
 | `reacts to` | `<sender> "<text>" with <emoji>` (on that message in the open chat; `me` for my own messages) |
-| `pings` | `<name>` (a trace along its route and back), or `path of last message <contact>` / `public channel` / `channel <name>` (a trace along the repeaters that message came through and back); the app asks for confirmation first |
+| `pings` | `<name>` (a trace along its route and back), `path of last message <contact>` / `public channel` / `channel <name>` (a trace along the repeaters that message came through and back), or `route <name>[,<name>…]` (through the repeaters the user picked, in order, and back the same way); the app asks for confirmation first |
 | `finds the weak link` | — (after a ping with no answer: pings shorter pieces of its route; the app asks for confirmation first) |
 | `opens radio settings` | — (reads the radio's settings; nothing is changed) |
 | `applies` | a confirmed change: `airtime limit <p>%`, `location sharing on\|off`, `transmit power <n> dBm`, `auto-add all` or `auto-add <companions,repeaters,rooms,sensors> up to <n> hops`, `path hash size <n> byte(s)`, `default region <name>\|none` |
@@ -139,6 +139,7 @@ THEN <projection>                  # expected text, compared line by line
 | `weak link` | per piece: `<farthest repeater>  waiting \| answered  lowest SNR <x> \| no answer`, then `weak link  between <A> and <B>[, or a one-off loss: every shorter piece answered]`; or `nothing to find: …` |
 | `contacts sync` | how the last connection loaded the contacts: `all contacts`, `changes since the last sync`, or `all contacts: the radio's count did not match` |
 | `ping progress` | the route drawing: one line per hop of the last ping's route, `<from> → <to>  SNR <x>` or `<from> → <to>  not heard` (no answer, and no overheard copy told this hop). Nothing while waiting, nor after no answer when nothing was overheard: only the answer, or a copy, tells anything |
+| `ping route choices` | the repeaters and room servers a route can be picked from, one per line: `<name>`, then `  heard directly` for a direct neighbour; those heard directly first, then by name |
 | `ping history` | the last 5 finished pings, newest first: `<name>  answered  lowest SNR <x>` or `<name>  no answer` |
 | `map` | nodes with a position, by name: `<name>  <type>  <lat>,<lon>  <direct \| n hops \| not heard since connecting>  heard <age>` (4 decimals; age as in `contacts`), then `<n> heard without a position` if any (nodes heard since connecting that share no position, within the filter) |
 | `room left` | room left in the open chat's message box: `<n> bytes left` (`1 byte left`), or `<n> bytes too many` (`1 byte too many`) |

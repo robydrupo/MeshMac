@@ -1,0 +1,76 @@
+# Ping a route: the user picks repeaters in order; the ping goes through them and comes back the same way
+# (CMD_SEND_TRACE_PATH, as in 21-ping). The full keys are known, so the IDs are 4 bytes (flags & 3 = 2,
+# Mesh.cpp:50): no shared short IDs. Only repeaters and room servers pass a ping on. The same repeater twice in
+# a row can't work (it has already seen the packet, Mesh.cpp:56). Choices: repeaters and room servers, those
+# heard directly first (a route should start with one), then by name.
+
+SCENARIO The choices put the repeaters heard directly first
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Monte type=room path=2
+  contact Colle type=repeater path=1
+  contact Rocca type=repeater path=0
+  contact Giulia type=companion path=0
+GIVEN app connected
+THEN ping route choices
+  Rocca  heard directly
+  Colle
+  Monte
+
+SCENARIO A chosen route is pinged there and back with full IDs
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+  contact Monte type=repeater path=2
+GIVEN app connected
+WHEN user pings route Rocca,Colle,Monte
+THEN radio receives
+  send_trace  via Rocca, Colle, Monte, Colle, Rocca  4-byte IDs
+THEN ping
+  waiting for Monte
+
+SCENARIO A chosen route of one repeater goes there and back
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user pings route Rocca
+THEN radio receives
+  send_trace  via Rocca  4-byte IDs
+
+SCENARIO The answer shows every hop of the chosen route
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+GIVEN app connected
+WHEN user pings route Rocca,Colle
+WHEN radio ping answer snr=5.0,-9.5,-8.0,4.0
+THEN ping
+  Colle answered  round trip 0.0 s
+  me → Rocca  SNR 5.0
+  Rocca → Colle  SNR -9.5  weakest
+  Colle → Rocca  SNR -8.0
+  Rocca → me  SNR 4.0
+
+SCENARIO A companion can't be on a route
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Giulia type=companion path=1
+GIVEN app connected
+WHEN user pings route Rocca,Giulia
+THEN radio receives
+THEN ping
+  can't ping this route: Giulia is a companion: only repeaters and room servers pass a ping on
+
+SCENARIO The same repeater twice in a row can't work
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN user pings route Rocca,Rocca
+THEN radio receives
+THEN ping
+  can't ping this route: Rocca twice in a row: a repeater does not pass on a packet it has already passed on
