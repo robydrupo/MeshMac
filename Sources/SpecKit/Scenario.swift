@@ -45,6 +45,11 @@ public struct RadioSetup: Sendable, Equatable {
     public var dropsLinkDuringNextMessage = false
     /// `fails the first reconnection`: the first attempt to reconnect after a disconnection fails.
     public var failsFirstReconnection = false
+    /// `misses the next stats request`: no answer to the first GET_STATS after the GIVEN steps.
+    public var missesNextStatsRequest = false
+    /// `answers the next stats request late`: the answer to the first GET_STATS after the GIVEN steps comes only
+    /// after the app has given up, just before the answer to the next command.
+    public var answersNextStatsRequestLate = false
     /// `channel <slot> <name>`: channel slots in use besides slot 0 (Public).
     public var channels: [ChannelSetup]
     /// `airtime tx=<s> rx=<s>`: the radio's airtime counters since boot.

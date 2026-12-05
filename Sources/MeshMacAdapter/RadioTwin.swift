@@ -32,6 +32,12 @@ public final class RadioTwin: @unchecked Sendable {
     private var dropsLinkAfterNextMessage = false
     private var dropsLinkDuringNextMessage = false
     private var failsFirstReconnection = false
+    private enum StatsFault { case none, miss, late }
+    /// Loaded from the setup; active only once the GIVEN steps are done (`startFaults`).
+    private var setupStatsFault = StatsFault.none
+    private var statsFault = StatsFault.none
+    /// A late answer, sent just before the answer to the next command.
+    private var lateReply: [Data] = []
     private var connections = 0
     private var acks: [String: UInt32] = [:]
     private var nextAck: UInt32 = 0x1000_0001
@@ -131,6 +137,7 @@ public final class RadioTwin: @unchecked Sendable {
             dropsLinkAfterNextMessage = setup.dropsLinkAfterNextMessage
             dropsLinkDuringNextMessage = setup.dropsLinkDuringNextMessage
             failsFirstReconnection = setup.failsFirstReconnection
+            setupStatsFault = setup.missesNextStatsRequest ? .miss : setup.answersNextStatsRequestLate ? .late : .none
             queuedMessages = setup.queuedChannelMessages.map { channelMessageFrame(from: $0.from, text: $0.text) }
         }
     }
@@ -150,8 +157,22 @@ public final class RadioTwin: @unchecked Sendable {
                 return [encode(.response(.error(code: 1)))]
             }
             receivedLines.append(describe(command))
-            return reply(to: command).map(encode)
+            var replies = reply(to: command).map(encode)
+            if case .getStats = command, statsFault != .none {
+                if statsFault == .late { lateReply = replies }
+                statsFault = .none
+                replies = []
+            } else if !lateReply.isEmpty {
+                replies = lateReply + replies
+                lateReply = []
+            }
+            return replies
         }
+    }
+
+    /// The GIVEN steps are done: faults meant for "the next" request apply from now on.
+    public func startFaults() {
+        lock.withLock { statsFault = setupStatsFault }
     }
 
     private func reply(to command: Command) -> [RadioFrame] {

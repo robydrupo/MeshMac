@@ -13,6 +13,9 @@ public final class TwinWorld: SpecWorld {
     public private(set) var store: MeshStore
     /// The app's "disk": survives `restarts the app`.
     public let history = InMemoryHistoryStorage()
+    /// How long the app waits for an answer (real time). The twin answers at once, so 1 s instead of the app's
+    /// 5 s lets a missed answer play out within `settle`'s 2 s.
+    static let replyTimeout: Duration = .seconds(1)
     /// First frame log id of the current `WHEN` (the `frame log` projection starts there).
     private var frameLogMark = 0
 
@@ -20,7 +23,7 @@ public final class TwinWorld: SpecWorld {
         let clock = self.clock
         twin = RadioTwin(clock: clock)
         transport = MockTransport(twin: twin, tracker: tracker)
-        client = MeshCoreClient(transport: transport, tracker: tracker, clock: { clock.seconds })
+        client = MeshCoreClient(transport: transport, tracker: tracker, replyTimeout: Self.replyTimeout, clock: { clock.seconds })
         store = MeshStore(client: client, tracker: tracker, history: history, now: { clock.date })
     }
 
@@ -31,7 +34,7 @@ public final class TwinWorld: SpecWorld {
         try await settle()
         let clock = self.clock
         transport = MockTransport(twin: twin, tracker: tracker)
-        client = MeshCoreClient(transport: transport, tracker: tracker, clock: { clock.seconds })
+        client = MeshCoreClient(transport: transport, tracker: tracker, replyTimeout: Self.replyTimeout, clock: { clock.seconds })
         store = MeshStore(client: client, tracker: tracker, history: history, now: { clock.date })
         twin.isVisible = true
         store.connect(to: twin.deviceName)
@@ -39,6 +42,7 @@ public final class TwinWorld: SpecWorld {
 
     public func setUp(radio: RadioSetup?, app: AppGiven?) async throws {
         if let radio { twin.load(radio) }
+        defer { twin.startFaults() }
         guard app == .connected else { return }
         guard !twin.deviceName.isEmpty else { throw SetupError("GIVEN app connected needs GIVEN radio with a device") }
         twin.isVisible = true
