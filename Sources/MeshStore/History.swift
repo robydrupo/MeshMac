@@ -41,10 +41,14 @@ public struct HistorySnapshot: Codable, Sendable, Equatable {
     public var messages: [Message]
     /// Channel slots marked "keep history".
     public var keptChannels: [UInt8]
+    /// The channel name each slot's messages belong to (slot number as text), so a slot that later holds a
+    /// different channel does not show them. Absent in files written before it existed.
+    public var channelNames: [String: String]?
 
-    public init(messages: [Message] = [], keptChannels: [UInt8] = []) {
+    public init(messages: [Message] = [], keptChannels: [UInt8] = [], channelNames: [String: String]? = nil) {
         self.messages = messages
         self.keptChannels = keptChannels
+        self.channelNames = channelNames
     }
 }
 

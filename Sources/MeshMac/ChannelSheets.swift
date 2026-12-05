@@ -166,9 +166,10 @@ enum ChannelActions {
     static func confirmRemove(_ store: MeshStore, _ channel: ChannelSlot) {
         let alert = NSAlert()
         alert.messageText = "Remove \(channel.name) from the radio?"
-        alert.informativeText = channel.name.hasPrefix("#")
+        alert.informativeText = (channel.name.hasPrefix("#")
             ? "You can join it again any time by its name."
-            : "To join it again you will need its key. Copy it first if you do not have it elsewhere."
+            : "To join it again you will need its key. Copy it first if you do not have it elsewhere.")
+            + " Its messages are deleted from this Mac too."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Remove")
         alert.addButton(withTitle: "Cancel")

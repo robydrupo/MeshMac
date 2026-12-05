@@ -56,7 +56,7 @@ when it is too long.
 | Join a private channel | **Add Channel** → **Join Private** → name + the 32-character key someone gave you. |
 | Create a private channel | **Add Channel** → **New Private** → name. Copy the key it shows and share it. |
 | Share a channel | Right-click it → **Copy Channel Key** (private) or **Copy Channel Name** (hashtag). |
-| Remove a channel | Right-click it → **Remove Channel…**. |
+| Remove a channel | Right-click it → **Remove Channel…**. Its messages are deleted from this Mac too. |
 
 Adding or removing a channel only changes your radio's list: nothing is transmitted.
 

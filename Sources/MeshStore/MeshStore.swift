@@ -446,6 +446,8 @@ public final class MeshStore {
     public private(set) var openChat: ChatID?
     /// Channel slots whose whole history is kept on disk.
     public private(set) var keptChannels: Set<UInt8> = []
+    /// The channel each slot's chat belongs to, as last read from the radio (saved with the history).
+    private var chatChannelNames: [UInt8: String] = [:]
     /// Incoming messages not yet seen, per chat (only chats with at least one). Memory only.
     public private(set) var unread: [ChatID: Int] = [:]
     public var totalUnread: Int { unread.values.reduce(0, +) }
@@ -886,6 +888,30 @@ public final class MeshStore {
             channelSecrets[index] = secret
         }
         channels = slots
+        matchChatsToChannels(slots: 0..<count)
+    }
+
+    /// A slot's chat belongs to the channel it was written in: when the slot is freed or holds another
+    /// channel (removed here, or replaced from another app), its messages, unread count, draft and
+    /// "keep history" mark are dropped, on screen and on disk.
+    private func matchChatsToChannels(slots: some Sequence<UInt8>) {
+        var changed = false
+        for slot in slots {
+            let current = channels.first { $0.index == slot }?.name
+            if let previous = chatChannelNames[slot], previous != current {
+                let chat = ChatID.channel(slot)
+                chats[chat] = nil
+                unread[chat] = nil
+                drafts[chat] = nil
+                keptChannels.remove(slot)
+                changed = true
+            }
+            if chatChannelNames[slot] != current {
+                chatChannelNames[slot] = current
+                changed = true
+            }
+        }
+        if changed { saveHistory() }
     }
 
     private func append(_ message: ChatMessage, to chat: ChatID) {
@@ -1100,12 +1126,17 @@ public final class MeshStore {
             }
         }
         stored.sort { ($0.receivedAt ?? $0.sentAt ?? .distantPast) < ($1.receivedAt ?? $1.sentAt ?? .distantPast) }
-        history.save(HistorySnapshot(messages: stored, keptChannels: keptChannels.sorted()))
+        history.save(HistorySnapshot(
+            messages: stored, keptChannels: keptChannels.sorted(),
+            channelNames: Dictionary(uniqueKeysWithValues: chatChannelNames.map { (String($0.key), $0.value) })))
     }
 
     private func loadHistory() {
         guard let snapshot = history?.load() else { return }
         keptChannels = Set(snapshot.keptChannels)
+        for (slot, name) in snapshot.channelNames ?? [:] {
+            if let slot = UInt8(slot) { chatChannelNames[slot] = name }
+        }
         for m in snapshot.messages where !isExpired(m.receivedAt ?? m.sentAt) {
             let chat: ChatID
             if m.chat.hasPrefix("contact:") {
@@ -1373,6 +1404,7 @@ public final class MeshStore {
             channels.sort { $0.index < $1.index }
             channelSecrets[slot] = secret
         }
+        matchChatsToChannels(slots: [slot])
     }
 
     static func channelKey(_ text: String) -> Data? {
