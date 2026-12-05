@@ -322,6 +322,8 @@ public enum RadioEvent: Sendable, Equatable {
     case message(from: String, text: String, hops: Int? = nil, directRoute: Bool = false, snr: Double? = nil)
     /// `channel message from=<name> "<text>" [channel=<name>]`; nil channel = Public.
     case channelMessage(from: String, text: String, channel: String? = nil)
+    /// `replaces channel <slot> with <name>`: another app writes a different channel into that slot.
+    case replacesChannel(slot: Int, name: String)
     case deliveryAck(String)
     /// `path learned <name> path=<n>`: the radio found a route to that contact.
     case pathLearned(name: String, path: Int)

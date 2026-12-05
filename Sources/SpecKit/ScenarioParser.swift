@@ -374,6 +374,13 @@ private struct Parser {
             let kv = try keyValues(tokens.dropFirst(), allowed: ["path"], line: line)
             return .pathLearned(name: name, path: try int(required("path", kv, line: line), line: line))
         }
+        if let args = suffix(text, after: "replaces channel ") {
+            let parts = args.components(separatedBy: " with ")
+            guard parts.count == 2, let slot = Int(parts[0]), !parts[1].isEmpty else {
+                throw error(line, "replaces channel needs <slot> with <name>")
+            }
+            return .replacesChannel(slot: slot, name: parts[1])
+        }
         if let args = suffix(text, after: "channel message ") {
             var tokens = try tokenize(args, line: line)
             var channel: String?

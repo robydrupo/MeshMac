@@ -362,6 +362,10 @@ public final class RadioTwin: @unchecked Sendable {
                 let slot = channel.flatMap { name in channels.first { $0.value.name == name }?.key } ?? 0
                 queuedMessages.append(channelMessageFrame(from: from, text: text, slot: UInt8(slot)))
                 return [encode(.push(.messageWaiting))]
+            case .replacesChannel(let slot, let name):
+                // Another app's SET_CHANNEL (MyMesh.cpp:1769-1780): saved, nothing pushed to this app.
+                channels[slot] = (name, Self.channelSecret(name))
+                return []
             case .deliveryAck(let text):
                 guard let ack = acks[text] else { return [] }
                 return [encode(.push(.sendConfirmed(ack: ack, roundTripMilliseconds: 1500)))]
