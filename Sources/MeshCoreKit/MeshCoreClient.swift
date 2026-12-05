@@ -64,9 +64,14 @@ public actor MeshCoreClient {
         var continuation: CheckedContinuation<[Response], Error>
         /// Bumped on every reply, so only the newest timeout timer can fire.
         var timer = 0
+        /// A reply was dropped as the late answer to an earlier command while this one waited.
+        var droppedLateReply = false
     }
 
     private var pending: Pending?
+    /// After a timeout, the late answer may still come (replies carry no request ID): the first reply of the
+    /// same kind before `until` is dropped instead of being taken as the answer to the next command.
+    private var lateReply: (isLate: (Response) -> Bool, until: ContinuousClock.Instant)?
     private var nextID = 0
     /// Callers waiting for their turn (one command in flight).
     private var queue: [CheckedContinuation<Void, Never>] = []
@@ -345,6 +350,8 @@ public actor MeshCoreClient {
     private func expire(id: Int, timer: Int, name: String) {
         guard let current = pending, current.id == id, current.timer == timer else { return }
         Diagnostics.frames.error("no reply to \(name, privacy: .public) in time")
+        // A command whose own answer was taken as late got its one answer: none is still to come.
+        if !current.droppedLateReply { lateReply = (current.isLast, .now + replyTimeout) }
         fail(id: id, ClientError.timeout(name))
     }
 
@@ -408,6 +415,19 @@ public actor MeshCoreClient {
     }
 
     private func handle(_ response: Response) {
+        if let late = lateReply {
+            if ContinuousClock.now > late.until {
+                lateReply = nil
+            } else if late.isLate(response) {
+                lateReply = nil
+                Diagnostics.frames.notice("dropped a late reply to an earlier command")
+                if var current = pending {
+                    current.droppedLateReply = true
+                    pending = current
+                }
+                return
+            }
+        }
         guard var current = pending else { return }  // unsolicited reply: ignore
         if case .error(let code) = response {
             pending = nil

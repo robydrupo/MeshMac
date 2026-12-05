@@ -761,6 +761,22 @@ public final class MeshStore {
 
     // MARK: Work
 
+    /// Background readings (airtime, Spot Finder): a missed one is logged, not shown; the next one follows soon.
+    private func runReading(_ what: StaticString, _ work: @escaping @MainActor (MeshStore) async throws -> Void) {
+        tracker?.begin()
+        Task { [weak self, tracker] in
+            defer { tracker?.end() }
+            guard let self else { return }
+            do {
+                try await work(self)
+            } catch let error as ClientError {
+                Diagnostics.app.error("\(what, privacy: .public) reading missed: \(error.description, privacy: .public)")
+            } catch {
+                Diagnostics.app.error("\(what, privacy: .public) reading missed")
+            }
+        }
+    }
+
     /// Runs async work tracked by the WorkTracker; errors are kept in `lastError`.
     private func run(_ work: @escaping @MainActor (MeshStore) async throws -> Void) {
         tracker?.begin()
@@ -2028,7 +2044,7 @@ public final class MeshStore {
     private func pollLive() {
         guard connection.isConnected else { return }
         lastLivePoll = now()
-        run { store in
+        runReading("spot finder") { store in
             let stats = try await store.client.radioStats()
             let packets = try await store.client.packetStats()
             let date = store.now()
@@ -2081,7 +2097,7 @@ public final class MeshStore {
     }
 
     private func sampleAirtime() {
-        run { store in
+        runReading("airtime") { store in
             let stats = try await store.client.radioStats()
             let date = store.now()
             store.airtimeSamples.append((date, stats.txAirSeconds, stats.rxAirSeconds, stats.noiseFloor))
