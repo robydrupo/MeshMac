@@ -108,6 +108,7 @@ THEN <projection>                  # expected text, compared line by line
 | `hears public message` | `from=<name> "<text>" [via=<repeater>[,…] [ids=<n> bytes]] [snr=<x>] [channel=<name>] [scoped=yes \| region=<name>]` (someone else's channel message, passed on by those repeaters; no `via` = heard straight from the sender; default channel Public; a channel the radio does not have is heard but not delivered; `scoped=yes` = region-scoped with a fictional code, `region=<name>` = scoped with that region's real code; `ids` = bytes per repeater ID in its path, 1, 2 or 3, default 1). Hearing the same message again delivers nothing new (the radio drops duplicates) |
 | `message` | `from=<contact> "<text>" [hops=<n> \| route=direct] [snr=<x>]` (a direct message; `route=direct` = it came over a known route) |
 | `channel message` | `from=<name> "<text>" [channel=<name>]` (default: Public) |
+| `replaces channel` | `<slot> with <name>` (another app, e.g. on the phone, writes a different channel into that slot; the app sees it the next time it reads the channels) |
 | `delivery ack` | `<message text>` |
 
 ### Projections (printers)

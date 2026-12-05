@@ -102,3 +102,59 @@ WHEN user adds channel Amici key=1234
 THEN radio receives
 THEN settings message
   a channel key is 32 hexadecimal characters
+
+SCENARIO Removing a channel deletes its messages; a new channel in its slot starts empty
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 #ciclismo
+GIVEN app connected
+WHEN radio channel message from=Rocca "ci vediamo al bivio" channel=#ciclismo
+THEN unread
+  channel #ciclismo  1
+WHEN user removes channel #ciclismo
+THEN channels
+  0  Public
+WHEN user adds channel #montagna
+THEN channels
+  0  Public
+  1  #montagna
+THEN chat channel #montagna
+THEN unread
+
+SCENARIO Keep history does not carry over to a new channel in the same slot
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 #ciclismo
+GIVEN app connected
+WHEN user keeps history of channel #ciclismo
+THEN chat channel #ciclismo
+WHEN user removes channel #ciclismo
+THEN channels
+  0  Public
+WHEN user adds channel #montagna
+THEN channels
+  0  Public
+  1  #montagna
+WHEN radio channel message from=Colle "neve fresca sopra il rifugio" channel=#montagna
+THEN chat channel #montagna
+  < Colle: neve fresca sopra il rifugio
+WHEN user restarts the app
+THEN chat channel #montagna
+
+SCENARIO A channel replaced from another app does not show the old channel's messages
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 #ciclismo
+GIVEN app connected
+WHEN user keeps history of channel #ciclismo
+THEN chat channel #ciclismo
+WHEN radio channel message from=Rocca "ci vediamo al bivio" channel=#ciclismo
+THEN chat channel #ciclismo
+  < Rocca: ci vediamo al bivio
+WHEN radio replaces channel 1 with #montagna
+THEN radio receives
+WHEN user restarts the app
+THEN channels
+  0  Public
+  1  #montagna
+THEN chat channel #montagna
