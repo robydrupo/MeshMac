@@ -102,3 +102,29 @@ THEN airtime
   my airtime  0 s in the last 1 min  0.0%  (limit 10%)
   channel busy  0.0%
   noise floor  -91 dBm reported  -109 dBm at the antenna  ok
+
+SCENARIO A missed stats reading shows no error
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  airtime tx=10 rx=100
+  misses the next stats request
+GIVEN app connected
+WHEN time passes 1 min
+THEN error
+
+SCENARIO A late stats answer is not taken as the answer to the next request
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  airtime tx=0 rx=0 noise=-118
+  answers the next stats request late
+GIVEN app connected
+WHEN user opens spot finder
+THEN error
+WHEN radio airtime tx=0 rx=0 noise=-105
+THEN error
+WHEN time passes 3 s
+THEN spot finder
+  noise floor  -105 dBm  ok
+  best repeater  none heard
+  repeaters heard  0 in the last 5 min
+  packets  0 received  0 with errors

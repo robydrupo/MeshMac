@@ -36,6 +36,8 @@ GIVEN radio                        # initial state of the radio's digital twin
   drops the link after the next message         # it receives (and transmits) the next message, then the link drops before its answer
   drops the link during the next message        # it receives (and transmits) the next message, but the link drops before the write completes
   fails the first reconnection                   # the first attempt to reconnect after a disconnection fails; later ones work
+  misses the next stats request                  # it does not answer the first GET_STATS after the GIVEN steps; later ones work
+  answers the next stats request late            # it answers the first GET_STATS after the GIVEN steps only after the app has given up, just before its answer to the next command
   settings [airtime=<factor>] [share-location=yes|no] [max-contacts=<n>] [max-channels=<n>] [region=<name>]   # defaults 1.0, no, 350, 40, none
   packets received=<n> errors=<n>  # the radio's packet counters since boot (each packet heard adds one received)
   airtime tx=<s> rx=<s> [noise=<dBm>]   # the radio's airtime counters since boot (seconds); noise floor (default -118)
