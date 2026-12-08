@@ -1,0 +1,35 @@
+# Every copy of a message heard. A flood message reaches my radio once per route it took; the radio delivers it
+# once (Mesh.cpp:141, duplicates dropped) but logs every copy it hears with its path and SNR (LOG_RX_DATA,
+# MyMesh.cpp:291-302). The copies are grouped by the repeater my radio heard directly (the last ID on the path).
+# Memory only.
+
+SCENARIO Every copy of a channel message, grouped by the repeater heard directly
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=0
+  contact Monte type=repeater path=1
+GIVEN app connected
+WHEN radio hears public message from=Marco "buongiorno" via=Monte,Rocca snr=-6.0
+WHEN radio hears public message from=Marco "buongiorno" via=Colle snr=-9.5
+WHEN radio hears public message from=Marco "buongiorno" via=Monte,Colle snr=-8.0
+THEN chat public channel
+  < Marco: buongiorno
+THEN message copies public channel
+  Rocca  1 copy
+    Monte › Rocca  SNR -6.0
+  Colle  2 copies
+    Colle  SNR -9.5
+    Monte › Colle  SNR -8.0
+
+SCENARIO A copy heard straight from the sender
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio hears public message from=Marco "buongiorno" snr=4.0
+WHEN radio hears public message from=Marco "buongiorno" via=Rocca snr=-3.0
+THEN message copies public channel
+  direct from sender  SNR 4.0
+  Rocca  1 copy
+    Rocca  SNR -3.0
