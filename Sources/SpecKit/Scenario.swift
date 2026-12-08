@@ -367,6 +367,7 @@ public enum Projection: Sendable, Hashable {
     case neighbours
     case chat(ChatTarget)
     case messageDetails(ChatTarget)
+    case messageCopies(ChatTarget)
     case unread
     case radioReceives
     case frameLog
@@ -416,6 +417,9 @@ extension Projection: CustomStringConvertible {
         case .neighbours: "neighbours"
         case .chat(.publicChannel): "chat public channel"
         case .chat(.channel(let name)): "chat channel \(name)"
+        case .messageCopies(.publicChannel): "message copies public channel"
+        case .messageCopies(.channel(let name)): "message copies channel \(name)"
+        case .messageCopies(.contact(let name)): "message copies \(name)"
         case .messageDetails(.publicChannel): "message details public channel"
         case .messageDetails(.channel(let name)): "message details channel \(name)"
         case .messageDetails(.contact(let name)): "message details \(name)"

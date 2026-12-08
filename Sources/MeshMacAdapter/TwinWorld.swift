@@ -194,6 +194,10 @@ public final class TwinWorld: SpecWorld {
         case .messageTimes(.contact(let name)): Printers.messageTimes(store, .contact(name))
         case .messageTimes(.channel(let name)):
             (try? channelChat(name)).map { Printers.messageTimes(store, $0) } ?? ["(no channel named \(name))"]
+        case .messageCopies(.publicChannel): Printers.messageCopies(store, .publicChannel)
+        case .messageCopies(.contact(let name)): Printers.messageCopies(store, .contact(name))
+        case .messageCopies(.channel(let name)):
+            (try? channelChat(name)).map { Printers.messageCopies(store, $0) } ?? ["(no channel named \(name))"]
         case .messageDetails(.publicChannel): Printers.messageDetails(store, .publicChannel)
         case .messageDetails(.contact(let name)): Printers.messageDetails(store, .contact(name))
         case .messageDetails(.channel(let name)):

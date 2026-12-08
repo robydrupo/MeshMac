@@ -257,13 +257,13 @@ struct MessageRow: View {
                 HStack(spacing: 6) {
                     if let time = timeText { Text(time) }
                     if let details = store.detailsText(of: message) {
-                        if let path = store.pathView(of: message) {
+                        if store.pathView(of: message) != nil || !store.copyGroups(of: message).isEmpty {
                             Button { showPath = true } label: {
                                 Text(details).underline()
                             }
                             .buttonStyle(.plain)
-                            .help("Show the path on a map")
-                            .popover(isPresented: $showPath) { PathPanel(view: path, store: store, message: message) }
+                            .help("Show every copy heard and its path on a map")
+                            .popover(isPresented: $showPath) { MessageCopiesPanel(store: store, message: message) }
                         } else {
                             Text(details)
                         }

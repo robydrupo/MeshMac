@@ -497,6 +497,9 @@ private struct Parser {
             if text == "message times public channel" { return .messageTimes(.publicChannel) }
             if let name = suffix(text, after: "message times channel ") { return .messageTimes(.channel(name)) }
             if let name = suffix(text, after: "message times ") { return .messageTimes(.contact(name)) }
+            if text == "message copies public channel" { return .messageCopies(.publicChannel) }
+            if let name = suffix(text, after: "message copies channel ") { return .messageCopies(.channel(name)) }
+            if let name = suffix(text, after: "message copies ") { return .messageCopies(.contact(name)) }
             if text == "message details public channel" { return .messageDetails(.publicChannel) }
             if let name = suffix(text, after: "message details channel ") { return .messageDetails(.channel(name)) }
             if let name = suffix(text, after: "message details ") { return .messageDetails(.contact(name)) }

@@ -16,7 +16,7 @@ written in Swift and SwiftUI.
 - **Add channels** the Mac way (⇧⌘N): join a hashtag channel, join a private one with its key, or create one.
 - **Reactions** (compatible with other MeshCore apps) and a length counter so messages are never cut.
 - Replies and `@[name]` mentions with autocomplete; messages that mention you are highlighted.
-- Per-message details: time, hops, SNR and the repeater it came through; click to see the **whole path on a map**.
+- Per-message details: time, hops, SNR and the repeater it came through; click to see **every copy heard**, grouped by the repeater heard directly, each **path on a map**.
 - For messages you send: **"repeated by …"**, the repeaters that passed your message on, recognised by its encrypted
   bytes (nothing else is decrypted).
 - Optional chat history (see Privacy).

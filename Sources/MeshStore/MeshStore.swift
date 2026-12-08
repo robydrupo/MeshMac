@@ -120,12 +120,27 @@ public struct MessageDetails: Sendable, Equatable {
     public var path: [Data] = []
     /// Last ID on the packet's path: the repeater I heard it from.
     public var lastHop: Data? { path.last }
+    /// The packet's payload (channel messages), to find every copy of it heard.
+    public var packetKey: Data?
 
-    public init(hops: Int?, snr: Double?, path: [Data] = []) {
+    public init(hops: Int?, snr: Double?, path: [Data] = [], packetKey: Data? = nil) {
         self.hops = hops
         self.snr = snr
         self.path = path
+        self.packetKey = packetKey
     }
+}
+
+/// One copy of a flood message my radio heard: the IDs on its path (sender side first) and its SNR. Memory only.
+public struct MessageCopy: Sendable, Equatable, Hashable {
+    public var path: [Data]
+    public var snr: Double
+}
+
+/// The copies heard through one repeater my radio heard directly (`lastHop` nil = straight from the sender).
+public struct MessageCopyGroup: Sendable, Equatable {
+    public var lastHop: Data?
+    public var copies: [MessageCopy]
 }
 
 /// The repeaters a packet came through, sender to me, matched to my contacts. In memory only.
@@ -507,6 +522,10 @@ public final class MeshStore {
     private var nearestHops: [String: (hops: Int, kind: FarNode.Kind, key: Data?)] = [:]
     /// Group text packets heard recently (payload, path, ID size), to find how a channel message reached me.
     @ObservationIgnored private var recentGroupTexts: [(payload: Data, path: Data, hashSize: Int)] = []
+    /// Every copy heard of the recent channel packets, by payload (oldest payload first in `copyOrder`).
+    private var groupTextCopies: [Data: [MessageCopy]] = [:]
+    @ObservationIgnored private var copyOrder: [Data] = []
+    static let copiesKept = 256
     /// Channel keys by slot, to recognise copies of my messages. Memory only: never shown or stored.
     @ObservationIgnored private var channelSecrets: [UInt8: Data] = [:]
     /// Newest advert heard per public key: copies of one advert share its timestamp; the fewest hops wins.
@@ -1011,7 +1030,7 @@ public final class MeshStore {
             heard(raw, snr: snr)
             matchEcho(raw)
             matchAdvertEcho(raw)
-            rememberGroupText(raw)
+            rememberGroupText(raw, snr: snr)
             logEnvironment(raw, snr: snr)
             rememberPacket(raw, snr: snr)
             overheardTrace(raw)
@@ -2317,10 +2336,46 @@ public final class MeshStore {
 
     // MARK: Message details
 
-    private func rememberGroupText(_ raw: Data) {
+    private func rememberGroupText(_ raw: Data, snr: Double) {
         guard let packet = try? FrameCodec.decodePacket(raw), packet.payloadType == 0x05 else { return }
         recentGroupTexts.append((packet.payload, packet.path, packet.pathLength.hashSize))
         if recentGroupTexts.count > 64 { recentGroupTexts.removeFirst(recentGroupTexts.count - 64) }
+        let size = packet.pathLength.hashSize
+        let ids = stride(from: 0, to: packet.path.count, by: size).map { Data(packet.path.dropFirst($0).prefix(size)) }
+        if groupTextCopies[packet.payload] == nil {
+            copyOrder.append(packet.payload)
+            if copyOrder.count > Self.copiesKept { groupTextCopies[copyOrder.removeFirst()] = nil }
+        }
+        groupTextCopies[packet.payload, default: []].append(MessageCopy(path: ids, snr: snr))
+    }
+
+    /// Every copy heard of a channel message, grouped by the repeater my radio heard directly, in the order
+    /// first heard. Empty when its packet was not heard (e.g. too long for the radio to pass on to the app).
+    public func copyGroups(of message: ChatMessage) -> [MessageCopyGroup] {
+        guard let key = message.details?.packetKey, let copies = groupTextCopies[key] else { return [] }
+        var groups: [MessageCopyGroup] = []
+        for copy in copies {
+            if let index = groups.firstIndex(where: { $0.lastHop == copy.path.last }) {
+                groups[index].copies.append(copy)
+            } else {
+                groups.append(MessageCopyGroup(lastHop: copy.path.last, copies: [copy]))
+            }
+        }
+        return groups
+    }
+
+    /// The repeaters on a path, sender side first, named as in the chat: `Monte › Rocca`.
+    public func pathLabel(_ path: [Data]) -> String {
+        path.map(relayLabel).joined(separator: " › ")
+    }
+
+    /// The name of a repeater ID, as in the chat.
+    public func repeaterLabel(_ id: Data) -> String { relayLabel(id) }
+
+    /// The path of one copy of a message, for the map.
+    public func pathView(of message: ChatMessage, copy: MessageCopy) -> PathView? {
+        guard !copy.path.isEmpty, case .incoming(let sender) = message.direction else { return nil }
+        return pathView(ids: copy.path, sender: sender, senderKey: nil)
     }
 
     /// For a channel message: the repeater I heard it from, by matching the packet heard before it
@@ -2490,7 +2545,8 @@ public final class MeshStore {
                 ? (String(parts[0]), parts[1].trimmingCharacters(in: .whitespaces))
                 : ("?", m.text)
             let details = MessageDetails(
-                hops: m.pathLength.isUnknown ? nil : m.pathLength.hops, snr: m.snr, path: path(of: m))
+                hops: m.pathLength.isUnknown ? nil : m.pathLength.hops, snr: m.snr, path: path(of: m),
+                packetKey: channelSecrets[m.channel].map { ChannelCrypto.encrypt(secret: $0, timestamp: m.timestamp, text: m.text) })
             if let hops = details.hops { noteHops("name:" + sender, hops: hops, kind: .message, key: nil) }
             var message = ChatMessage(direction: .incoming(sender: sender), text: text, details: details)
             message.sentAt = Date(timeIntervalSince1970: TimeInterval(m.timestamp))

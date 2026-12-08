@@ -268,6 +268,23 @@ public enum Printers {
         }
     }
 
+    /// Every copy heard of the last incoming message, grouped by the repeater heard directly.
+    public static func messageCopies(_ store: MeshStore, _ id: ChatID) -> [String] {
+        guard let last = store.chats[id]?.last(where: { if case .incoming = $0.direction { true } else { false } })
+        else { return [] }
+        var lines: [String] = []
+        for group in store.copyGroups(of: last) {
+            guard let hop = group.lastHop else {
+                lines += group.copies.map { String(format: "direct from sender  SNR %.1f", $0.snr) }
+                continue
+            }
+            let count = group.copies.count
+            lines.append("\(store.repeaterLabel(hop))  \(count) cop\(count == 1 ? "y" : "ies")")
+            lines += group.copies.map { "  \(store.pathLabel($0.path))  " + String(format: "SNR %.1f", $0.snr) }
+        }
+        return lines
+    }
+
     /// `<sender>: <text>  <details>` for each incoming message.
     public static func messageDetails(_ store: MeshStore, _ id: ChatID) -> [String] {
         (store.chats[id] ?? []).compactMap { message in
