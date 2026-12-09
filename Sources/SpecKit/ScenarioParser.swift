@@ -192,10 +192,11 @@ private struct Parser {
             let maxChannels = try kv["max-channels"].map { try int($0, line: line) }
             current!.radio!.settings?.maxChannels = maxChannels
         case "channel":
-            guard tokens.count == 3, let slot = Int(tokens[1].text), slot > 0, !tokens[2].isQuoted else {
-                throw error(line, "expected channel <slot 1…> <name>: \(text)")
+            let key = tokens.count == 4 ? suffix(tokens[3].text, after: "key=") : nil
+            guard tokens.count == 3 || key != nil, let slot = Int(tokens[1].text), slot > 0, !tokens[2].isQuoted else {
+                throw error(line, "expected channel <slot 1…> <name> [key=<32 hex>]: \(text)")
             }
-            current!.radio!.channels.append(ChannelSetup(slot: slot, name: tokens[2].text))
+            current!.radio!.channels.append(ChannelSetup(slot: slot, name: tokens[2].text, key: key))
         case "misses" where text == "misses the next stats request":
             current!.radio!.missesNextStatsRequest = true
         case "answers" where text == "answers the next stats request late":
@@ -258,6 +259,12 @@ private struct Parser {
         }
         if let name = suffix(text, after: "picks ") { return .picks(name) }
         if text == "sends the draft" { return .sendsDraft }
+        if text == "accepts the link" { return .acceptsLink }
+        if let args = suffix(text, after: "opens link ") {
+            let tokens = try tokenize(args, line: line)
+            guard tokens.count == 1, tokens[0].isQuoted else { throw error(line, "expected opens link \"<link>\": \(text)") }
+            return .opensLink(tokens[0].text)
+        }
         if let args = suffix(text, after: "adds channel ") {
             let parts = args.split(separator: " ").map(String.init)
             if parts.count == 2, let key = suffix(parts[1], after: "key=") { return .addsChannel(name: parts[0], key: key) }
@@ -452,6 +459,7 @@ private struct Parser {
         case "contacts": return .contacts
         case "neighbours": return .neighbours
         case "radio receives": return .radioReceives
+        case "link offer": return .linkOffer
         case "frame log": return .frameLog
         case "reception": return .reception
         case "last heard": return .lastHeard
@@ -482,6 +490,7 @@ private struct Parser {
         case "packets": return .packets
         default:
             if let name = suffix(text, after: "node ") { return .node(name) }
+            if let name = suffix(text, after: "channel link ") { return .channelLink(name) }
             if let name = suffix(text, after: "radio setting ") { return .radioSetting(name) }
             if let name = suffix(text, after: "region check ") { return .regionCheck(name) }
             if text == "reactions public channel" { return .reactions(.publicChannel) }

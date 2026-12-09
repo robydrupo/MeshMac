@@ -100,6 +100,10 @@ public enum Command: Sendable, Equatable {
     case getChannel(index: UInt8)
     /// SET_CHANNEL: name (32 bytes) and 128-bit key (MyMesh.cpp:1769-1780).
     case setChannel(index: UInt8, name: String, secret: Data)
+    /// 0x09 ADD_UPDATE_CONTACT: key, type, flags, path length, path (64), name (32), last advert, lat, lon
+    /// (MyMesh.cpp:196-217, 1328-1348). Sent with no route (0xff, ContactInfo.h:6), last advert 0 and position 0, so a
+    /// new contact's position is not left unset. Reply: OK, or ERR table full.
+    case addContact(publicKey: Data, type: AdvertType, name: String)
     /// 0x05, no arguments (MyMesh.cpp:1281; not on the spec page). Reply: CURR_TIME.
     case getDeviceTime
     /// 0x24 + tag, auth code, flags (bits 0-1: path hash size code, size = 1 << code), path hashes; sent direct along
@@ -138,6 +142,7 @@ public enum Command: Sendable, Equatable {
         case .sendSelfAdvert: "SEND_SELF_ADVERT (0x07)"
         case .getChannel: "GET_CHANNEL (0x1f)"
         case .setChannel: "SET_CHANNEL (0x20)"
+        case .addContact: "ADD_UPDATE_CONTACT (0x09)"
         case .getDeviceTime: "GET_DEVICE_TIME (0x05)"
         case .sendControlData: "SEND_CONTROL_DATA (0x37)"
         case .getStats: "GET_STATS (0x38)"

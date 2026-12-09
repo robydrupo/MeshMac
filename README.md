@@ -14,6 +14,7 @@ written in Swift and SwiftUI.
 **Messaging**
 - Public and private channels (every channel slot on the radio), direct messages, unread counts in the sidebar and Dock.
 - **Add channels** the Mac way (⇧⌘N): join a hashtag channel, join a private one with its key, or create one.
+- **meshcore:// links**: click one in a message (or open it from another app) to join a channel or add a contact, after a confirmation; share a channel as a link or a QR code.
 - **Reactions** (compatible with other MeshCore apps) and a length counter so messages are never cut.
 - Replies and `@[name]` mentions with autocomplete; messages that mention you are highlighted.
 - Per-message details: time, hops, SNR and the repeater it came through; click to see **every copy heard**, grouped by the repeater heard directly, each **path on a map**.

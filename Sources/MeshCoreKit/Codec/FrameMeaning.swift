@@ -24,6 +24,8 @@ public enum FrameMeaning {
             return "get_channel  index=\(index)"
         case .setChannel(let index, let name, let secret):
             return "set_channel  index=\(index)  name=\(quoted(name))  secret=\(hex(secret))"
+        case .addContact(let key, let type, let name):
+            return "add_contact  key=\(hex(key))  type=\(Self.name(type))  name=\(quoted(name))  path=unknown"
         case .getDeviceTime:
             return "get_device_time"
         case .getTuningParams: return "get_tuning_params"

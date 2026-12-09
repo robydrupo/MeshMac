@@ -122,10 +122,13 @@ public struct PacketCounters: Sendable, Equatable {
 public struct ChannelSetup: Sendable, Equatable {
     public var slot: Int
     public var name: String
+    /// 32 hex characters; nil = the hashtag key of "#name", or a fictional private key.
+    public var key: String?
 
-    public init(slot: Int, name: String) {
+    public init(slot: Int, name: String, key: String? = nil) {
         self.slot = slot
         self.name = name
+        self.key = key
     }
 }
 
@@ -251,6 +254,10 @@ public enum UserAction: Sendable, Equatable {
     case opensNeighbours
     /// `discovers nearby repeaters`: one zero-hop discovery request (confirmed by the user).
     case discoversRepeaters
+    /// `opens link "<meshcore:// link>"`: shows what it would add; nothing is written.
+    case opensLink(String)
+    /// `accepts the link`: adds what the open link offers.
+    case acceptsLink
     case opensSpotFinder
     case closesSpotFinder
     /// `pings <name>`: a trace along its route and back (confirmed by the user).
@@ -370,6 +377,8 @@ public enum Projection: Sendable, Hashable {
     case messageCopies(ChatTarget)
     case unread
     case radioReceives
+    case linkOffer
+    case channelLink(String)
     case frameLog
     case reception
     case lastHeard
@@ -465,6 +474,8 @@ extension Projection: CustomStringConvertible {
         case .reactions(.contact(let name)): "reactions \(name)"
         case .chat(.contact(let name)): "chat \(name)"
         case .radioReceives: "radio receives"
+        case .linkOffer: "link offer"
+        case .channelLink(let name): "channel link \(name)"
         case .frameLog: "frame log"
         case .reception: "reception"
         case .lastHeard: "last heard"

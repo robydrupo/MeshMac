@@ -56,10 +56,16 @@ when it is too long.
 | Join a public topic channel | **Add Channel** (⇧⌘N) → **Hashtag** → type a name, e.g. `#hiking`. Anyone with the same name is in. |
 | Join a private channel | **Add Channel** → **Join Private** → name + the 32-character key someone gave you. |
 | Create a private channel | **Add Channel** → **New Private** → name. Copy the key it shows and share it. |
-| Share a channel | Right-click it → **Copy Channel Key** (private) or **Copy Channel Name** (hashtag). |
+| Join from a link | Click a `meshcore://channel/add…` link in a message (or open one from another app) → check the name → **Join Channel**. Nothing is added until you press it. |
+| Add a contact from a link | Click a `meshcore://contact/add…` link → **Add Contact**. It has no route until you hear from it. |
+| Share a channel | Right-click it → **Copy Channel Link** (MeshMac and the MeshCore app join from it), **Show QR Code…** (scan it with the MeshCore app on a phone), **Copy Channel Key** (private) or **Copy Channel Name** (hashtag). |
 | Remove a channel | Right-click it → **Remove Channel…**. Its messages are deleted from this Mac too. |
 
-Adding or removing a channel only changes your radio's list: nothing is transmitted.
+Adding or removing a channel or a contact only changes your radio's lists: nothing is transmitted.
+
+A link may name a **region** (e.g. `#it-laz`). MeshMac never changes your radio's region for it: if it differs from
+your radio's default region, the join window warns you. Your messages in that channel travel with your radio's default
+region, so they may not reach everyone in the channel; what you receive does not depend on it.
 
 ---
 

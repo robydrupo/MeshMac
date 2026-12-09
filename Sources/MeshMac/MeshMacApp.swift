@@ -16,6 +16,8 @@ struct MeshMacApp: App {
         WindowGroup("MeshMac") {
             ContentView(store: store)
                 .frame(minWidth: 820, minHeight: 520)
+                // meshcore:// links opened from other apps (Safari, Messages…).
+                .onOpenURL { store.openLink($0.absoluteString) }
                 .onAppear {
                     // Without an app bundle, macOS starts us as a background process.
                     NSApplication.shared.setActivationPolicy(.regular)

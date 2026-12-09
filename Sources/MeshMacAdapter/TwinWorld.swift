@@ -87,6 +87,8 @@ public final class TwinWorld: SpecWorld {
         case .addsChannel(let name, let key): store.addChannel(name, key: key)
         case .createsChannel(let name): store.createChannel(name)
         case .removesChannel(let name): store.removeChannel(name)
+        case .opensLink(let link): store.openLink(link)
+        case .acceptsLink: store.acceptLink()
         case .filtersMap(let filter):
             store.mapFilter = switch filter {
             case "heard directly": .heardDirectly
@@ -208,6 +210,8 @@ public final class TwinWorld: SpecWorld {
         case .reactions(.channel(let name)):
             (try? channelChat(name)).map { Printers.reactions(store, $0) } ?? ["(no channel named \(name))"]
         case .radioReceives: twin.received
+        case .linkOffer: Printers.linkOffer(store)
+        case .channelLink(let name): store.channelLink(name).map { [$0] } ?? ["(no channel named \(name))"]
         case .frameLog: Printers.frameLog(store, since: frameLogMark)
         case .reception: Printers.reception(store)
         case .lastHeard: Printers.lastHeard(store)

@@ -132,7 +132,7 @@ public final class RadioTwin: @unchecked Sendable {
             (txPower, manualAdd, autoAdd, pathHashMode) = (10, 0, (0, 0), 0)
             channels = [0: ("Public", ChannelCrypto.publicKey)]
             for channel in setup.channels {
-                channels[channel.slot] = (channel.name, Self.channelSecret(channel.name))
+                channels[channel.slot] = (channel.name, channel.key.flatMap(Self.hexData) ?? Self.channelSecret(channel.name))
             }
             dropsLinkAfterNextMessage = setup.dropsLinkAfterNextMessage
             dropsLinkDuringNextMessage = setup.dropsLinkDuringNextMessage
@@ -222,6 +222,20 @@ public final class RadioTwin: @unchecked Sendable {
             // Saved; out of range: ERR_CODE_NOT_FOUND (MyMesh.cpp:1775-1779, BaseChatMesh.cpp:933-946).
             guard index < maxChannels else { return [.response(.error(code: 2))] }
             channels[Int(index)] = name.isEmpty ? nil : (name, secret)
+            return [.response(.ok(value: nil))]
+        case .addContact(let key, let advertType, let name):
+            // Updates the contact with that key, or adds it: ERR_CODE_TABLE_FULL when full (MyMesh.cpp:1328-1348).
+            let type: NodeType = switch advertType { case .repeater: .repeater; case .room: .room; default: .companion }
+            if let index = contacts.firstIndex(where: { $0.publicKey == key }) {
+                contacts[index].name = name
+                contacts[index].type = type
+                contacts[index].routeHops = nil
+                contacts[index].lastModified = clock.seconds
+            } else {
+                guard contacts.count < (settings.maxContacts ?? 350) else { return [.response(.error(code: 3))] }
+                contacts.append(TwinContact(name: name, type: type, publicKey: key, routeHops: nil,
+                                            latitude: nil, longitude: nil, lastModified: clock.seconds))
+            }
             return [.response(.ok(value: nil))]
         case .getDeviceTime:
             return [.response(.currentTime(clock.seconds))]
@@ -474,6 +488,8 @@ public final class RadioTwin: @unchecked Sendable {
             return "get_channel  index=\(index)"
         case .setChannel(let index, let name, let secret):
             return "set_channel  index=\(index)  name=\"\(name)\"  secret=\(secret.map { String(format: "%02x", $0) }.joined())"
+        case .addContact(let key, let type, let name):
+            return "add_contact  key=\(key.map { String(format: "%02x", $0) }.joined())  type=\(type == .repeater ? "repeater" : type == .room ? "room" : type == .sensor ? "sensor" : "companion")  name=\"\(name)\"  path=unknown"
         case .getDeviceTime:
             return "get_device_time"
         case .getTuningParams: return "get_tuning_params"
@@ -510,6 +526,12 @@ public final class RadioTwin: @unchecked Sendable {
 
     /// Hashtag channels: first 16 bytes of SHA-256 of the name (spec "companion protocol"). Other names get a
     /// fictional private key.
+    static func hexData(_ hex: String) -> Data? {
+        let chars = Array(hex)
+        guard chars.count.isMultiple(of: 2), chars.allSatisfy(\.isHexDigit) else { return nil }
+        return Data(stride(from: 0, to: chars.count, by: 2).map { UInt8(String(chars[$0...$0 + 1]), radix: 16)! })
+    }
+
     static func channelSecret(_ name: String) -> Data {
         let seed = name.hasPrefix("#") ? name : "fictional private channel \(name)"
         return Data(SHA256.hash(data: Data(seed.utf8))).prefix(16)

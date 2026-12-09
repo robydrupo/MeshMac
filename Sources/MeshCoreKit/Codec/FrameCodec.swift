@@ -47,6 +47,17 @@ public enum FrameCodec {
             w.u8(index)
             w.fixedString(name, 32)
             w.padded(secret, 16)
+        case .addContact(let key, let type, let name):
+            w.u8(0x09)
+            w.padded(key, 32)
+            w.u8(type.raw)
+            w.u8(0)  // flags
+            w.u8(0xFF)  // no route yet
+            w.padded(Data(), 64)
+            w.fixedString(name, 32)
+            w.u32(0)  // last advert
+            w.i32(0)  // lat
+            w.i32(0)  // lon
         case .getDeviceTime:
             w.u8(0x05)
         case .sendControlData(let payload):
@@ -139,6 +150,18 @@ public enum FrameCodec {
             // A 32-byte key (2 + 32 + 32) is refused by firmware 1.18; only 128-bit keys (MyMesh.cpp:1767-1774).
             try exactly([2 + 32 + 16], data)
             return .setChannel(index: try r.u8(), name: try r.fixedString(32), secret: try r.data(16))
+        case 0x09:
+            try exactly([1 + 32 + 3 + 64 + 32 + 4 + 8], data)
+            let key = try r.data(32)
+            let type = AdvertType(raw: try r.u8())
+            _ = try r.u8()
+            guard try r.u8() == 0xFF else { throw FrameDecodingError.invalidValue("add_contact with a route") }
+            _ = try r.data(64)
+            let name = try r.fixedString(32)
+            guard try r.u32() == 0, try r.i32() == 0, try r.i32() == 0 else {
+                throw FrameDecodingError.invalidValue("add_contact with a last advert or position")
+            }
+            return .addContact(publicKey: key, type: type, name: name)
         case 0x05:
             try exactly([1], data)
             return .getDeviceTime

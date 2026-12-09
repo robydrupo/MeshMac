@@ -379,4 +379,16 @@ public enum Printers {
             case .incoming(let sender): "< \(sender): \(message.text)"
             }
     }
+
+    /// What the last opened link would add, then its warnings; or why it cannot be used.
+    static func linkOffer(_ store: MeshStore) -> [String] {
+        guard let offer = store.linkOffer else { return [] }
+        if let problem = offer.problem { return [problem] }
+        let head: String = switch offer.action {
+        case .joinChannel(let name, _): "join channel  \(name)"
+        case .addContact(let name, _, let type): "add contact  \(name)  \(type.rawValue)"
+        case nil: ""
+        }
+        return [head] + offer.warnings.map { "warning  \($0)" }
+    }
 }

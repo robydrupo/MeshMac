@@ -200,6 +200,11 @@ public actor MeshCoreClient {
 
     /// A channel slot's name and key. The key stays in memory: never print or store it.
     /// Writes a channel slot (the radio saves it). An empty name and a zero key free the slot.
+    /// Adds a contact to the radio (or updates the one with that key), with no route yet.
+    public func addContact(publicKey: Data, type: AdvertType, name: String) async throws {
+        try await expectOK(.addContact(publicKey: publicKey, type: type, name: name))
+    }
+
     public func setChannel(_ index: UInt8, name: String, secret: Data) async throws {
         try await expectOK(.setChannel(index: index, name: name, secret: secret))
     }

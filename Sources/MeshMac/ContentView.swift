@@ -28,6 +28,15 @@ struct ContentView: View {
                 ContentUnavailableView("No chat selected", systemImage: "bubble.left.and.bubble.right")
             }
         }
+        // meshcore:// links clicked in a message: show what they would add (nothing is written yet).
+        .environment(\.openURL, OpenURLAction { url in
+            guard url.scheme?.lowercased() == "meshcore" else { return .systemAction }
+            store.openLink(url.absoluteString)
+            return .handled
+        })
+        .sheet(isPresented: Binding(get: { store.linkOffer != nil }, set: { if !$0 { store.dismissLink() } })) {
+            if let offer = store.linkOffer { LinkOfferSheet(store: store, offer: offer) }
+        }
         .inspector(isPresented: $showFrameLog) {
             Group {
                 if inspectorTab == 0 { PacketsView(store: store) } else { FrameLogView(store: store) }

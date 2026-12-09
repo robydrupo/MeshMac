@@ -7,6 +7,7 @@ struct SidebarView: View {
     @Binding var selection: ChatID?
     @State private var contactFilter = ""
     @State private var contactType: ContactType?
+    @State private var qrChannel: ChannelSlot?
 
     var body: some View {
         // The list fills the column; the connection header is pinned above it (the list makes room for it,
@@ -31,6 +32,11 @@ struct SidebarView: View {
                                 }
                                 if channel.name.hasPrefix("#") {
                                     Button("Copy Channel Name") { ChannelActions.copy(channel.name) }
+                                }
+                                if channel.index != 0, let link = store.channelLink(channel.name) {
+                                    Button("Copy Channel Link") { ChannelActions.copy(link) }
+                                        .help("A meshcore:// link: MeshMac and the MeshCore app join the channel from it")
+                                    Button("Show QR Code…") { qrChannel = channel }
                                 }
                                 if channel.index != 0 {
                                     Divider()
@@ -103,6 +109,9 @@ struct SidebarView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Divider()
                 }
+            }
+            .sheet(item: $qrChannel) { channel in
+                if let link = store.channelLink(channel.name) { ChannelQRSheet(name: channel.name, link: link) }
             }
     }
 }

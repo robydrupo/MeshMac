@@ -225,7 +225,7 @@ struct MessageRow: View {
                 }
                 // Actions beside the bubble, hidden but always laid out, so hovering moves nothing.
                 HStack(alignment: .center, spacing: 6) {
-                    Text(message.text)
+                    Text(MessageLinks.text(message.text))
                         .textSelection(.enabled)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(store.mentionsMe(message) ? Color.yellow.opacity(0.35) : colour.opacity(0.14),
@@ -278,9 +278,10 @@ struct MessageRow: View {
             .onHover { hovering = $0 }
         case .outgoing(let status):
             VStack(alignment: .trailing, spacing: 2) {
-                Text(message.text)
+                Text(MessageLinks.text(message.text))
                     .textSelection(.enabled)
                     .foregroundStyle(.white)
+                    .tint(.white)
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10))
                     .contextMenu { reactMenu("me") }
