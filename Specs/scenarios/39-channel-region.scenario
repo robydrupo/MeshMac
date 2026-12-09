@@ -1,0 +1,145 @@
+# A channel's region (MeshMac only). The firmware has no per-channel region (MyMesh.cpp:515), but it has a
+# temporary override, CMD_SET_FLOOD_SCOPE_KEY (54, companion 1.15+): kept in memory only, never saved, cleared by a
+# reboot or by the same command without a key (MyMesh.cpp:1978-1985). While it is set, every flood send uses it
+# instead of the default region; adverts always use the default region (MyMesh.cpp:1307-1309).
+# MeshMac sets it just before my message in a channel with a region and clears it right after, so every other chat
+# keeps the radio's default region, which MeshMac never changes. The channel's region is kept on this Mac.
+# Nothing extra goes over the air: the override only travels between the Mac and the radio.
+# Region keys: the first 16 bytes of SHA-256("#<region>"); b766068d22a6ee067aeb3835b0097632 is #rocca's.
+
+SCENARIO A channel's region is used for my messages there, then cleared
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings region=colle
+  channel 1 Amici key=00112233445566778899aabbccddeeff
+GIVEN app connected
+WHEN user sets channel region Amici #rocca
+THEN radio receives
+THEN channels
+  0  Public
+  1  Amici  region #rocca
+WHEN user opens chat channel Amici
+WHEN user sends "ciao"
+THEN radio receives
+  set_flood_scope  key=b766068d22a6ee067aeb3835b0097632
+  send_channel  channel=1  "ciao"
+  set_flood_scope  none
+THEN chat channel Amici
+  > ciao  [sent]
+
+SCENARIO Each channel uses its own region; everything else uses the radio's default region
+# #faro's key: dffa9ea1cd78684ea6df9c5fe596c2b5
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings region=colle
+  contact Giulia type=companion path=1
+  channel 1 Amici key=00112233445566778899aabbccddeeff
+  channel 2 Lavoro key=ffeeddccbbaa99887766554433221100
+  channel 3 Sport key=0f0e0d0c0b0a09080706050403020100
+GIVEN app connected
+WHEN user sets channel region Amici #rocca
+WHEN user sets channel region Lavoro #faro
+THEN channels
+  0  Public
+  1  Amici  region #rocca
+  2  Lavoro  region #faro
+  3  Sport
+WHEN user opens chat channel Amici
+WHEN user sends "uno"
+THEN radio receives
+  set_flood_scope  key=b766068d22a6ee067aeb3835b0097632
+  send_channel  channel=1  "uno"
+  set_flood_scope  none
+WHEN user opens chat channel Lavoro
+WHEN user sends "due"
+THEN radio receives
+  set_flood_scope  key=dffa9ea1cd78684ea6df9c5fe596c2b5
+  send_channel  channel=2  "due"
+  set_flood_scope  none
+WHEN user opens chat channel Sport
+WHEN user sends "tre"
+THEN radio receives
+  send_channel  channel=3  "tre"
+WHEN user opens chat public channel
+WHEN user sends "quattro"
+THEN radio receives
+  send_channel  channel=public  "quattro"
+WHEN user opens chat Giulia
+WHEN user sends "cinque"
+THEN radio receives
+  send_text  to=Giulia  "cinque"
+WHEN user sends advert flood
+THEN radio receives
+  send_advert  flood
+
+SCENARIO Removing a channel's region
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 Amici key=00112233445566778899aabbccddeeff
+GIVEN app connected
+WHEN user sets channel region Amici #rocca
+WHEN user sets channel region Amici none
+THEN channels
+  0  Public
+  1  Amici
+WHEN user opens chat channel Amici
+WHEN user sends "ciao"
+THEN radio receives
+  send_channel  channel=1  "ciao"
+
+SCENARIO A channel's region is kept after restarting the app
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 Amici key=00112233445566778899aabbccddeeff
+GIVEN app connected
+WHEN user sets channel region Amici #rocca
+WHEN user restarts the app
+THEN channels
+  0  Public
+  1  Amici  region #rocca
+
+SCENARIO Removing a channel forgets its region
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 Amici key=00112233445566778899aabbccddeeff
+GIVEN app connected
+WHEN user sets channel region Amici #rocca
+WHEN user removes channel Amici
+WHEN user adds channel Amici key=00112233445566778899aabbccddeeff
+THEN channels
+  0  Public
+  1  Amici
+
+SCENARIO After a reconnection, an override left by a lost link is cleared
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings max-channels=2
+  channel 1 Amici key=00112233445566778899aabbccddeeff
+GIVEN app connected
+WHEN user sets channel region Amici #rocca
+WHEN radio disconnects
+WHEN radio visible MeshCore-Base
+THEN status
+  Connected to MeshCore-Base
+THEN radio receives
+  app_start
+  device_query
+  get_device_time
+  get_contacts
+  get_channel  index=0
+  get_channel  index=1
+  set_flood_scope  none
+  get_stats  radio
+  sync_next_message
+
+SCENARIO On firmware older than 1.15 a channel cannot have a region
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 firmware=10
+  channel 1 Amici key=00112233445566778899aabbccddeeff
+GIVEN app connected
+WHEN user sets channel region Amici #rocca
+THEN error
+  a channel region needs companion firmware 1.15 or later
+THEN channels
+  0  Public
+  1  Amici

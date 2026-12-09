@@ -90,6 +90,7 @@ THEN <projection>                  # expected text, compared line by line
 | `deletes history of` | `<contact>`, `public channel` or `channel <name>` |
 | `opens link` | `"<meshcore:// link>"` (clicked in a message or opened from another app: the app shows what it would add, nothing is written) |
 | `accepts the link` | — (adds what the open link offers) |
+| `sets channel region` | `<channel> #<region>` or `<channel> none` (kept on this Mac: my messages in that channel go out with that region, everything else with the radio's default region; nothing is sent to the radio until a message) |
 | `discovers nearby repeaters` | — (sends one zero-hop discovery request; the app asks for confirmation first) |
 
 ### Radio events
@@ -123,9 +124,9 @@ THEN <projection>                  # expected text, compared line by line
 | `device` | `name  <name>` / `key  <short hex>` ... |
 | `contacts` | `<name>  <type>  path <n \| unknown>` (sorted by name). `path` = hops of the route the radio uses to reach the contact, `unknown` if it has none. Adverts do not change it. |
 | `neighbours` | `<name>  <type>  SNR <x>`: contacts whose **last advert** arrived with 0 hops, with that advert's SNR (sorted by SNR descending) |
-| `channels` | `<slot>  <name>` for each channel slot in use, in slot order |
+| `channels` | `<slot>  <name>[  region #<region>]` for each channel slot in use, in slot order (`region` = the channel's own region, if set) |
 | `chat <contact>` / `chat public channel` / `chat channel <name>` | `> <text>  [sent\|delivered]` for mine, `< <sender>: <text>` for others. Public messages of mine add who passed them on: `[sent, repeated by <names>]` (first repeater on each copy's path, sorted; `A or B?` when an ID matches several; `an unknown repeater` when it matches none), or `[sent, no repeat heard here]` after 1 min without a copy heard by my radio. Reactions (Specs/codec/reactions.md) are not chat lines: matched ones are shown by `reactions`; one whose message is not in the chat is `< <sender> reacted <emoji> to a message from <name> that is not here` |
-| `radio receives` | commands sent to the radio since the last `WHEN`, one per line, with semantic names (e.g. `send_text  to=Rocca  "hi"`). The codec maps names to the official spec codes. A ping reads `send_trace  via <name>[, …]`, its route read in IDs of the size it declares, then `  <n>-byte IDs` when that size is not 1. |
+| `radio receives` | commands sent to the radio since the last `WHEN`, one per line, with semantic names (e.g. `send_text  to=Rocca  "hi"`). The codec maps names to the official spec codes. A ping reads `send_trace  via <name>[, …]`, its route read in IDs of the size it declares, then `  <n>-byte IDs` when that size is not 1. A region override reads `set_flood_scope  key=<32 hex>`, its reset `set_flood_scope  none`. |
 | `reception` | `heard  <n> packets in the last 10 min`, then `last  <age>  SNR <x>` or `last  never`, then any `warning  …` lines (60 min of silence; frequency, bandwidth or spreading factor different from EU/UK Narrow 869.618 MHz / 62.5 kHz / SF8) |
 | `last heard` | `<name>  <age>` per contact (sorted by name): when the radio last heard it (advert, message or route). Editing a contact from a phone app also refreshes it. |
 | `message details <contact>` / `public channel` / `channel <name>` | one line per incoming message: `<sender>: <text>  <details>`, details = `via <repeater> · <n> hop(s) · SNR <x>` (repeater named as in `chat`; `via` only for channel messages whose packet was heard), `direct from sender · SNR <x>` (0 hops) or `direct route · SNR <x>` |
