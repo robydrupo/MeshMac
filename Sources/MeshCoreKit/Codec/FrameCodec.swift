@@ -90,6 +90,11 @@ public enum FrameCodec {
                 w.fixedString(name, 31)
                 w.padded(key, 16)
             }
+        case .setFloodScope(let key):
+            // MyMesh.cpp:1978-1985: sub-command 0, then the 16-byte key; no key = reset the override.
+            w.u8(0x36)
+            w.u8(0)
+            if let key { w.padded(key, 16) }
         case .setPathHashMode(let mode):
             w.u8(0x3D)
             w.u8(0)
@@ -181,6 +186,10 @@ public enum FrameCodec {
             try exactly([1, 48], data)
             if data.count == 1 { return .setDefaultFloodScope(name: nil, key: nil) }
             return .setDefaultFloodScope(name: try r.fixedString(31), key: try r.data(16))
+        case 0x36:
+            try exactly([2, 18], data)
+            guard try r.u8() == 0 else { throw FrameDecodingError.invalidValue("flood scope sub-command") }
+            return .setFloodScope(key: data.count == 2 ? nil : try r.data(16))
         case 0x3D:
             try exactly([3], data)
             guard try r.u8() == 0 else { throw FrameDecodingError.invalidValue("path hash mode sub-command") }

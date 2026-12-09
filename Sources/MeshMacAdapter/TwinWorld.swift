@@ -87,6 +87,7 @@ public final class TwinWorld: SpecWorld {
         case .addsChannel(let name, let key): store.addChannel(name, key: key)
         case .createsChannel(let name): store.createChannel(name)
         case .removesChannel(let name): store.removeChannel(name)
+        case .setsChannelRegion(let channel, let region): store.setChannelRegion(channel, region: region)
         case .opensLink(let link): store.openLink(link)
         case .acceptsLink: store.acceptLink()
         case .filtersMap(let filter):

@@ -123,6 +123,8 @@ public enum Command: Sendable, Equatable {
     case setPathHashMode(UInt8)
     /// 0x3F + 31-byte name + 16-byte key to set, nothing to clear (MyMesh.cpp:1989-2005).
     case setDefaultFloodScope(name: String?, key: Data?)
+    /// The region override for the next flood sends, in memory only (nil = back to the default region).
+    case setFloodScope(key: Data?)
     case getAutoAddConfig
     case getDefaultFloodScope
     case getBattAndStorage
@@ -154,6 +156,7 @@ public enum Command: Sendable, Equatable {
         case .setAutoAddConfig: "SET_AUTOADD_CONFIG (0x3a)"
         case .setPathHashMode: "SET_PATH_HASH_MODE (0x3d)"
         case .setDefaultFloodScope: "SET_DEFAULT_FLOOD_SCOPE (0x3f)"
+        case .setFloodScope: "SET_FLOOD_SCOPE_KEY (0x36)"
         case .getAutoAddConfig: "GET_AUTOADD_CONFIG (0x3b)"
         case .getDefaultFloodScope: "GET_DEFAULT_FLOOD_SCOPE (0x40)"
         case .getBattAndStorage: "GET_BATT_AND_STORAGE (0x14)"

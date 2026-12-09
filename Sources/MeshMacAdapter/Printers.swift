@@ -37,7 +37,7 @@ public enum Printers {
 
     /// `<slot>  <name>` in slot order.
     public static func channels(_ store: MeshStore) -> [String] {
-        store.channels.map { "\($0.index)  \($0.name)" }
+        store.channels.map { "\($0.index)  \($0.name)" + (store.channelRegions[$0.index].map { "  region #\($0)" } ?? "") }
     }
 
     public static func directRepeaters(_ store: MeshStore) -> [String] {

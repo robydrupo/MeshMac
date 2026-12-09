@@ -40,6 +40,7 @@ public enum FrameMeaning {
         case .setDefaultFloodScope(let name, let key):
             guard let name, let key else { return "set_default_flood_scope  none" }
             return "set_default_flood_scope  name=\(quoted(name))  key=\(hex(key))"
+        case .setFloodScope(let key): return key.map { "set_flood_scope  key=\(hex($0))" } ?? "set_flood_scope  none"
         case .getAutoAddConfig: return "get_autoadd_config"
         case .getDefaultFloodScope: return "get_default_flood_scope"
         case .getBattAndStorage: return "get_batt_and_storage"

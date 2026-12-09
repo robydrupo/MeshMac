@@ -198,6 +198,11 @@ public actor MeshCoreClient {
         return timestamp
     }
 
+    /// Sets (or, with nil, clears) the region override for the next flood sends. The radio keeps it in memory only.
+    public func setFloodScope(key: Data?) async throws {
+        try await expectOK(.setFloodScope(key: key))
+    }
+
     /// A channel slot's name and key. The key stays in memory: never print or store it.
     /// Writes a channel slot (the radio saves it). An empty name and a zero key free the slot.
     /// Adds a contact to the radio (or updates the one with that key), with no route yet.

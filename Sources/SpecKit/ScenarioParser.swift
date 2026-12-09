@@ -273,6 +273,13 @@ private struct Parser {
         }
         if let name = suffix(text, after: "creates channel ") { return .createsChannel(name) }
         if let name = suffix(text, after: "removes channel ") { return .removesChannel(name) }
+        if let rest = suffix(text, after: "sets channel region ") {
+            // The region is the last word: channel names may contain spaces.
+            guard let space = rest.lastIndex(of: " ") else { throw error(line, "expected sets channel region <channel> #<region>|none: \(text)") }
+            let channel = String(rest[..<space]), region = String(rest[rest.index(after: space)...])
+            guard region == "none" || region.hasPrefix("#") else { throw error(line, "a region is #<name> or none: \(region)") }
+            return .setsChannelRegion(channel: channel, region: region == "none" ? nil : region)
+        }
         if let filter = suffix(text, after: "filters the map to ") {
             guard ["heard directly", "all heard", "everything"].contains(filter) else {
                 throw error(line, "map filter must be heard directly, all heard or everything: \(filter)")

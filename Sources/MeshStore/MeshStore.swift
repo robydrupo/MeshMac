@@ -471,6 +471,9 @@ public final class MeshStore {
     public private(set) var openChat: ChatID?
     /// Channel slots whose whole history is kept on disk.
     public private(set) var keptChannels: Set<UInt8> = []
+    /// Each channel's own region (slot → region name without "#"): my messages there go out with it, everything
+    /// else with the radio's default region. Kept on this Mac; the radio only gets a temporary override per message.
+    public private(set) var channelRegions: [UInt8: String] = [:]
     /// The channel each slot's chat belongs to, as last read from the radio (saved with the history).
     private var chatChannelNames: [UInt8: String] = [:]
     /// Incoming messages not yet seen, per chat (only chats with at least one). Memory only.
@@ -623,7 +626,7 @@ public final class MeshStore {
                     let sent = try await store.client.sendText(to: contact.publicKey.prefix(6), text: text, timestamp: timestamp)
                     store.update(id, in: chat) { $0.direction = .outgoing(.sent); $0.expectedAck = sent.ack }
                 case .channel(let index):
-                    try await store.client.sendChannelText(channel: index, text: text, timestamp: timestamp)
+                    try await store.sendInChannel(index, text: text, timestamp: timestamp)
                     store.update(id, in: chat) { $0.direction = .outgoing(.sent) }
                 }
             } catch ClientError.connectionLost {
@@ -884,6 +887,9 @@ public final class MeshStore {
             }
             radioClockOffset = TimeInterval(radio.radioTime) - now().timeIntervalSince1970
             try await loadChannels(count: radio.deviceInfo.maxChannels)
+            // A link lost between setting a channel's region and clearing it leaves the override in the radio's
+            // memory, where it would steer every flood send: clear it whenever a channel has a region.
+            if !channelRegions.isEmpty, capabilities.supports(.defaultRegion) { try await client.setFloodScope(key: nil) }
             connectedAt = now()
             lastError = nil  // a successful (re)connection clears earlier errors (e.g. commands lost when the link dropped)
             heardLog.removeAll()
@@ -949,6 +955,7 @@ public final class MeshStore {
                 unread[chat] = nil
                 drafts[chat] = nil
                 keptChannels.remove(slot)
+                channelRegions[slot] = nil
                 changed = true
             }
             if chatChannelNames[slot] != current {
@@ -1110,6 +1117,40 @@ public final class MeshStore {
 
     // MARK: History
 
+    // MARK: Channel regions
+
+    public static let channelRegionNeedsFirmware = "a channel region needs companion firmware 1.15 or later"
+
+    /// Sets a channel's own region (nil = none: the radio's default region). Nothing is sent to the radio now.
+    public func setChannelRegion(_ name: String, region: String?) {
+        guard let slot = channels.first(where: { $0.name == name })?.index else { return }
+        if region != nil, !capabilities.supports(.defaultRegion) {
+            lastError = Self.channelRegionNeedsFirmware
+            return
+        }
+        let normalized = region.map(RegionScope.normalize)
+        channelRegions[slot] = normalized?.isEmpty == false ? normalized : nil
+        saveHistory()
+    }
+
+    /// Sends in a channel. With a region of its own, the radio gets that region as a temporary override just for
+    /// this message (MyMesh.cpp:1978-1985), cleared right after; the radio's default region is never changed.
+    private func sendInChannel(_ index: UInt8, text: String, timestamp: UInt32) async throws {
+        guard let region = channelRegions[index], capabilities.supports(.defaultRegion) else {
+            try await client.sendChannelText(channel: index, text: text, timestamp: timestamp)
+            return
+        }
+        try await client.setFloodScope(key: RegionScope.key(region))
+        do {
+            try await client.sendChannelText(channel: index, text: text, timestamp: timestamp)
+        } catch {
+            // If the link is gone this fails too: the next connection clears the override.
+            try? await client.setFloodScope(key: nil)
+            throw error
+        }
+        try await client.setFloodScope(key: nil)
+    }
+
     /// Marks a channel "keep history": all its messages are kept on disk, not only mine.
     public func setKeepHistory(_ chat: ChatID, _ keep: Bool) {
         guard case .channel(let slot) = chat else { return }
@@ -1173,12 +1214,16 @@ public final class MeshStore {
         stored.sort { ($0.receivedAt ?? $0.sentAt ?? .distantPast) < ($1.receivedAt ?? $1.sentAt ?? .distantPast) }
         history.save(HistorySnapshot(
             messages: stored, keptChannels: keptChannels.sorted(),
-            channelNames: Dictionary(uniqueKeysWithValues: chatChannelNames.map { (String($0.key), $0.value) })))
+            channelNames: Dictionary(uniqueKeysWithValues: chatChannelNames.map { (String($0.key), $0.value) }),
+            channelRegions: Dictionary(uniqueKeysWithValues: channelRegions.map { (String($0.key), $0.value) })))
     }
 
     private func loadHistory() {
         guard let snapshot = history?.load() else { return }
         keptChannels = Set(snapshot.keptChannels)
+        for (slot, region) in snapshot.channelRegions ?? [:] {
+            if let slot = UInt8(slot) { channelRegions[slot] = region }
+        }
         for (slot, name) in snapshot.channelNames ?? [:] {
             if let slot = UInt8(slot) { chatChannelNames[slot] = name }
         }

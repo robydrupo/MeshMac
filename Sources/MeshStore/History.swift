@@ -44,11 +44,16 @@ public struct HistorySnapshot: Codable, Sendable, Equatable {
     /// The channel name each slot's messages belong to (slot number as text), so a slot that later holds a
     /// different channel does not show them. Absent in files written before it existed.
     public var channelNames: [String: String]?
+    /// Each channel's own region (slot number as text → region name without "#"), for my messages there.
+    /// Absent in files written before it existed.
+    public var channelRegions: [String: String]?
 
-    public init(messages: [Message] = [], keptChannels: [UInt8] = [], channelNames: [String: String]? = nil) {
+    public init(messages: [Message] = [], keptChannels: [UInt8] = [], channelNames: [String: String]? = nil,
+                channelRegions: [String: String]? = nil) {
         self.messages = messages
         self.keptChannels = keptChannels
         self.channelNames = channelNames
+        self.channelRegions = channelRegions
     }
 }
 

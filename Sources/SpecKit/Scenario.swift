@@ -285,6 +285,8 @@ public enum UserAction: Sendable, Equatable {
     case createsChannel(String)
     /// `removes channel <name>`
     case removesChannel(String)
+    /// `sets channel region <channel> #<region>|none`: the channel's own region (nil = none).
+    case setsChannelRegion(channel: String, region: String?)
     /// `filters the map to heard directly|all heard|everything`
     case filtersMap(String)
     /// `restarts the app`: reload the stored history and reconnect to the last radio.

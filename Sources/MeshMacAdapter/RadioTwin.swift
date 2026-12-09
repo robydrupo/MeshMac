@@ -264,6 +264,10 @@ public final class RadioTwin: @unchecked Sendable {
         case .getDefaultFloodScope:
             guard let region = settings.region else { return [.response(.defaultFloodScope(name: nil, key: nil))] }
             return [.response(.defaultFloodScope(name: region, key: RegionScope.key(region)))]
+        case .setFloodScope(let key):
+            // In memory only, like the firmware's send_scope (MyMesh.cpp:1978-1985).
+            floodScopeOverride = key
+            return [.response(.ok(value: nil))]
         case .setDefaultFloodScope(let name, _):
             if let name, name.isEmpty || name.count >= 31 { return [.response(.error(code: 6))] }
             settings.region = name
@@ -501,6 +505,7 @@ public final class RadioTwin: @unchecked Sendable {
             let kinds = [(1, "companions"), (2, "repeaters"), (3, "rooms"), (4, "sensors")].filter { (config >> $0.0) & 1 == 1 }.map(\.1)
             return "set_autoadd_config  \(kinds.joined(separator: ", "))  max_hops=\(hops)"
         case .setDefaultFloodScope(let name, _): return "set_default_flood_scope  \(name ?? "none")"
+        case .setFloodScope(let key): return key.map { "set_flood_scope  key=\($0.map { String(format: "%02x", $0) }.joined())" } ?? "set_flood_scope  none"
         case .setPathHashMode(let mode): return "set_path_hash_mode  \(mode + 1) byte\(mode == 0 ? "" : "s")"
         case .getAutoAddConfig: return "get_autoadd_config"
         case .getDefaultFloodScope: return "get_default_flood_scope"
@@ -538,6 +543,8 @@ public final class RadioTwin: @unchecked Sendable {
     }
 
     private var firmwareVersion: Int { device.firmware ?? 14 }
+    /// The region override set by SET_FLOOD_SCOPE_KEY (nil = the default region). Lost when the radio restarts.
+    public private(set) var floodScopeOverride: Data?
     private var maxChannels: UInt8 { UInt8(settings.maxChannels ?? Int(Self.maxChannels)) }
 
     /// Protocol version each command first appeared in (companion release history; see Capabilities).
@@ -549,7 +556,7 @@ public final class RadioTwin: @unchecked Sendable {
         case .getTuningParams: 7
         case .sendControlData, .getStats, .getAutoAddConfig, .setAutoAddConfig: 8
         case .setPathHashMode: 10
-        case .getDefaultFloodScope, .setDefaultFloodScope: 11
+        case .getDefaultFloodScope, .setDefaultFloodScope, .setFloodScope: 11
         default: 1
         }
     }
