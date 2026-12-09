@@ -153,7 +153,7 @@ public struct PathView: Sendable, Equatable {
         public var placed: Contact?
         public var label: String {
             switch candidates.count {
-            case 0: "?" + id.map { String(format: "%02x", $0) }.joined()
+            case 0: "?" + id.hexString
             case 1: candidates[0].name
             default: candidates.map(\.name).sorted().joined(separator: " or ") + "?"
             }
@@ -169,7 +169,7 @@ public struct PathView: Sendable, Equatable {
 
     static func shortLabel(names: [String], id: Data) -> String {
         switch names.count {
-        case 0: "?" + id.map { String(format: "%02x", $0) }.joined()
+        case 0: "?" + id.hexString
         case 1: names[0]
         default: "\(names[0]) +\(names.count - 1)?"
         }
@@ -1335,7 +1335,7 @@ public final class MeshStore {
         let names = contacts.filter { ($0.type == .repeater || $0.type == .room) && $0.publicKey.prefix(id.count) == id }
             .map(\.name).sorted()
         switch names.count {
-        case 0: return "?" + id.map { String(format: "%02x", $0) }.joined()
+        case 0: return "?" + id.hexString
         case 1: return names[0]
         default: return names.joined(separator: "/") + "?"
         }
@@ -1348,7 +1348,7 @@ public final class MeshStore {
             guard let advert = try? FrameCodec.decodeAdvert(p.payload) else { return nil }
             if let myKey = device?.publicKey, Array(advert.publicKey) == myKey { return "my advert" }
             let name = contacts.first { $0.publicKey == advert.publicKey }?.name
-                ?? advert.publicKey.prefix(4).map { String(format: "%02x", $0) }.joined()
+                ?? advert.publicKey.prefix(4).hexString
             return "from \(name)"
         case 0x05, 0x06:
             guard let hash = p.payload.first else { return nil }
@@ -1374,7 +1374,7 @@ public final class MeshStore {
     /// `(field, value)` pairs for a contact; values use two spaces between parts. Unknown fields are left out.
     public func nodeDetails(_ contact: Contact, at date: Date) -> [(field: String, value: String)] {
         var lines: [(String, String)] = [("type", contact.type.rawValue)]
-        lines.append(("key", contact.publicKey.map { String(format: "%02x", $0) }.joined()))
+        lines.append(("key", contact.publicKey.hexString))
         if let id = contact.publicKey.first {
             let others = contacts.filter { $0.publicKey != contact.publicKey && $0.publicKey.first == id }.map(\.name).sorted()
             lines.append(("ID", String(format: "%02x", id) + (others.isEmpty ? "" : "  shared with " + others.joined(separator: ", "))))
@@ -1538,7 +1538,7 @@ public final class MeshStore {
 
     /// The key a channel uses, as 32 hex characters, to share it. Shown only on request; never stored.
     public func channelKeyText(_ slot: UInt8) -> String? {
-        channelSecrets[slot].map { $0.map { String(format: "%02x", $0) }.joined() }
+        channelSecrets[slot].map { $0.hexString }
     }
 
     /// Longest channel name the radio keeps (32-byte field, NUL included).
@@ -1578,12 +1578,7 @@ public final class MeshStore {
     }
 
     static func channelKey(_ text: String) -> Data? {
-        let hex = text.filter { !$0.isWhitespace }
-        guard hex.count == 32, hex.allSatisfy(\.isHexDigit) else { return nil }
-        return Data(stride(from: 0, to: 32, by: 2).map { offset in
-            let start = hex.index(hex.startIndex, offsetBy: offset)
-            return UInt8(hex[start..<hex.index(start, offsetBy: 2)], radix: 16)!
-        })
+        Data(hex: text.filter { !$0.isWhitespace }).flatMap { $0.count == 16 ? $0 : nil }
     }
 
     private func applySelfInfo(_ info: SelfInfo) {
@@ -2353,7 +2348,7 @@ public final class MeshStore {
         var advertKey: Data?
         if packet.payloadType == MeshPacket.payloadTypeAdvert, let advert = try? FrameCodec.decodeAdvert(packet.payload) {
             if hops == 0 { advertKey = advert.publicKey }
-            noteHops("key:" + advert.publicKey.map { String(format: "%02x", $0) }.joined(), hops: hops, kind: .advert, key: advert.publicKey)
+            noteHops("key:" + advert.publicKey.hexString, hops: hops, kind: .advert, key: advert.publicKey)
         }
         heardLog.append((date, packet.payloadType, snr, relay, advertKey))
         heardLog.removeAll { date.timeIntervalSince($0.date) >= Self.directWindow }
@@ -2394,7 +2389,7 @@ public final class MeshStore {
             let longer = unknown.filter { $0.count > relay.count && $0.prefix(relay.count) == relay }
             let tips = longer.filter { id in !longer.contains { $0.count > id.count && $0.prefix(id.count) == id } }
             let id = tips.count == 1 ? tips.first! : relay
-            return "unknown repeater (ID \(id.map { String(format: "%02x", $0) }.joined()))"
+            return "unknown repeater (ID \(id.hexString))"
         }
     }
 
@@ -2412,7 +2407,7 @@ public final class MeshStore {
 
     /// Fewest hops a node was heard at since connecting (adverts by key, messages by name); nil = not heard.
     public func fewestHops(_ contact: Contact) -> Int? {
-        let byKey = nearestHops["key:" + contact.publicKey.map { String(format: "%02x", $0) }.joined()]?.hops
+        let byKey = nearestHops["key:" + contact.publicKey.hexString]?.hops
         let byName = nearestHops["name:" + contact.name]?.hops
         return [byKey, byName, relayHops[contact.publicKey]].compactMap { $0 }.min()
     }
@@ -2691,7 +2686,7 @@ public final class MeshStore {
                 contacts[index].lastHeard = radioNow
             }
             let sender = contacts.first { $0.publicKey.prefix(6) == m.senderPrefix }?.name
-                ?? m.senderPrefix.map { String(format: "%02x", $0) }.joined()
+                ?? m.senderPrefix.hexString
             let details = MessageDetails(hops: m.pathLength.isUnknown ? nil : m.pathLength.hops, snr: m.snr)
             if let hops = details.hops { noteHops("name:" + sender, hops: hops, kind: .message, key: nil) }
             var message = ChatMessage(direction: .incoming(sender: sender), text: m.text, details: details)

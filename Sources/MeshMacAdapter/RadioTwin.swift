@@ -132,7 +132,7 @@ public final class RadioTwin: @unchecked Sendable {
             (txPower, manualAdd, autoAdd, pathHashMode) = (10, 0, (0, 0), 0)
             channels = [0: ("Public", ChannelCrypto.publicKey)]
             for channel in setup.channels {
-                channels[channel.slot] = (channel.name, channel.key.flatMap(Self.hexData) ?? Self.channelSecret(channel.name))
+                channels[channel.slot] = (channel.name, channel.key.flatMap { Data(hex: $0) } ?? Self.channelSecret(channel.name))
             }
             dropsLinkAfterNextMessage = setup.dropsLinkAfterNextMessage
             dropsLinkDuringNextMessage = setup.dropsLinkDuringNextMessage
@@ -148,7 +148,7 @@ public final class RadioTwin: @unchecked Sendable {
     public func receive(_ frame: Data) -> [Data] {
         lock.withLock {
             guard let command = try? FrameCodec.decodeCommand(frame) else {
-                receivedLines.append("unknown  \(frame.map { String(format: "%02x", $0) }.joined())")
+                receivedLines.append("unknown  \(frame.hexString)")
                 return [encode(.response(.error(code: 1)))]  // ERR_CODE_UNSUPPORTED_CMD
             }
             // Older firmware does not know newer commands (MyMesh.cpp: ERR_CODE_UNSUPPORTED_CMD).
@@ -482,7 +482,7 @@ public final class RadioTwin: @unchecked Sendable {
         case .syncNextMessage: return "sync_next_message"
         case .sendText(_, _, _, let prefix, let text):
             let name = contacts.first { $0.publicKey.prefix(6) == prefix }?.name
-                ?? prefix.map { String(format: "%02x", $0) }.joined()
+                ?? prefix.hexString
             return "send_text  to=\(name)  \"\(text)\""
         case .sendChannelText(let channel, _, let text):
             return "send_channel  channel=\(channel == 0 ? "public" : String(channel))  \"\(text)\""
@@ -491,9 +491,9 @@ public final class RadioTwin: @unchecked Sendable {
         case .getChannel(let index):
             return "get_channel  index=\(index)"
         case .setChannel(let index, let name, let secret):
-            return "set_channel  index=\(index)  name=\"\(name)\"  secret=\(secret.map { String(format: "%02x", $0) }.joined())"
+            return "set_channel  index=\(index)  name=\"\(name)\"  secret=\(secret.hexString)"
         case .addContact(let key, let type, let name):
-            return "add_contact  key=\(key.map { String(format: "%02x", $0) }.joined())  type=\(type == .repeater ? "repeater" : type == .room ? "room" : type == .sensor ? "sensor" : "companion")  name=\"\(name)\"  path=unknown"
+            return "add_contact  key=\(key.hexString)  type=\(type == .repeater ? "repeater" : type == .room ? "room" : type == .sensor ? "sensor" : "companion")  name=\"\(name)\"  path=unknown"
         case .getDeviceTime:
             return "get_device_time"
         case .getTuningParams: return "get_tuning_params"
@@ -505,7 +505,7 @@ public final class RadioTwin: @unchecked Sendable {
             let kinds = [(1, "companions"), (2, "repeaters"), (3, "rooms"), (4, "sensors")].filter { (config >> $0.0) & 1 == 1 }.map(\.1)
             return "set_autoadd_config  \(kinds.joined(separator: ", "))  max_hops=\(hops)"
         case .setDefaultFloodScope(let name, _): return "set_default_flood_scope  \(name ?? "none")"
-        case .setFloodScope(let key): return key.map { "set_flood_scope  key=\($0.map { String(format: "%02x", $0) }.joined())" } ?? "set_flood_scope  none"
+        case .setFloodScope(let key): return key.map { "set_flood_scope  key=\($0.hexString)" } ?? "set_flood_scope  none"
         case .setPathHashMode(let mode): return "set_path_hash_mode  \(mode + 1) byte\(mode == 0 ? "" : "s")"
         case .getAutoAddConfig: return "get_autoadd_config"
         case .getDefaultFloodScope: return "get_default_flood_scope"
@@ -516,7 +516,7 @@ public final class RadioTwin: @unchecked Sendable {
             let names = stride(from: 0, to: path.count, by: size).map { offset in
                 let id = path.dropFirst(offset).prefix(size)
                 return contacts.first { $0.publicKey.starts(with: id) }?.name
-                    ?? "?" + id.map { String(format: "%02x", $0) }.joined()
+                    ?? "?" + id.hexString
             }
             return "send_trace  via " + names.joined(separator: ", ") + (size == 1 ? "" : "  \(size)-byte IDs")
         case .getStats(let type):
@@ -531,12 +531,6 @@ public final class RadioTwin: @unchecked Sendable {
 
     /// Hashtag channels: first 16 bytes of SHA-256 of the name (spec "companion protocol"). Other names get a
     /// fictional private key.
-    static func hexData(_ hex: String) -> Data? {
-        let chars = Array(hex)
-        guard chars.count.isMultiple(of: 2), chars.allSatisfy(\.isHexDigit) else { return nil }
-        return Data(stride(from: 0, to: chars.count, by: 2).map { UInt8(String(chars[$0...$0 + 1]), radix: 16)! })
-    }
-
     static func channelSecret(_ name: String) -> Data {
         let seed = name.hasPrefix("#") ? name : "fictional private channel \(name)"
         return Data(SHA256.hash(data: Data(seed.utf8))).prefix(16)

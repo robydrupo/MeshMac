@@ -29,12 +29,12 @@ struct LinkOfferSheet: View {
             switch offer.action {
             case .joinChannel(let name, let secret):
                 Text("Join the channel \(name)?").font(.headline)
-                Text("Key \(secret.prefix(4).map { String(format: "%02x", $0) }.joined())…")
+                Text("Key \(secret.prefix(4).hexString)…")
                     .font(.callout.monospaced()).foregroundStyle(.secondary)
                 Text("It is added to your radio's channels. Nothing is transmitted.").foregroundStyle(.secondary)
             case .addContact(let name, let key, let type):
                 Text("Add \(name) to your contacts?").font(.headline)
-                Text("\(type.rawValue.capitalized) · key \(key.prefix(4).map { String(format: "%02x", $0) }.joined())…")
+                Text("\(type.rawValue.capitalized) · key \(key.prefix(4).hexString)…")
                     .font(.callout.monospaced()).foregroundStyle(.secondary)
                 Text("It is added to your radio's contacts, with no route yet. Nothing is transmitted.").foregroundStyle(.secondary)
             case nil:

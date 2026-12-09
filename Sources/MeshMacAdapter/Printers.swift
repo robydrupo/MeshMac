@@ -17,7 +17,7 @@ public enum Printers {
     /// `name  <name>` / `key  <short hex>` (first 3 bytes of the public key).
     public static func device(_ store: MeshStore) -> [String] {
         guard let device = store.device else { return [] }
-        let shortKey = device.publicKey.prefix(3).map { String(format: "%02x", $0) }.joined()
+        let shortKey = device.publicKey.prefix(3).hexString
         return ["name  \(device.name)", "key  \(shortKey)"]
     }
 

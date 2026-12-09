@@ -56,13 +56,11 @@ public enum MeshLink: Sendable, Equatable {
     public static func channelLink(name: String, secret: Data) -> String {
         let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~ ")
         let encoded = (name.addingPercentEncoding(withAllowedCharacters: allowed) ?? name).replacingOccurrences(of: " ", with: "+")
-        return "meshcore://channel/add?name=\(encoded)&secret=\(secret.map { String(format: "%02x", $0) }.joined())"
+        return "meshcore://channel/add?name=\(encoded)&secret=\(secret.hexString)"
     }
 
     static func hex(_ text: String, bytes: Int) -> Data? {
-        let chars = Array(text)
-        guard chars.count == bytes * 2, chars.allSatisfy(\.isHexDigit) else { return nil }
-        return Data(stride(from: 0, to: chars.count, by: 2).map { UInt8(String(chars[$0...$0 + 1]), radix: 16)! })
+        Data(hex: text).flatMap { $0.count == bytes ? $0 : nil }
     }
 }
 

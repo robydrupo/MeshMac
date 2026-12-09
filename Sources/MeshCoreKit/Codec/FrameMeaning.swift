@@ -220,7 +220,7 @@ public enum FrameMeaning {
         }
     }
 
-    static func hex(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
+    static func hex(_ data: Data) -> String { data.hexString }
     static func hex32(_ v: UInt32) -> String { String(format: "0x%08x", v) }
     static func degrees(_ micro: Int32) -> String { String(format: "%.6f", Double(micro) / 1e6) }
     static func quoted(_ s: String) -> String { "\"\(s)\"" }
