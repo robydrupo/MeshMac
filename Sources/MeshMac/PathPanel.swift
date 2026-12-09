@@ -164,30 +164,33 @@ struct MessageCopiesPanel: View {
 
     @ViewBuilder
     private func copyMenu(_ groups: [MessageCopyGroup], selected: CopyRef) -> some View {
-        let total = groups.reduce(0) { $0 + $1.copies.count }
-        if total > 1 {
-            VStack(alignment: .leading, spacing: 4) {
-                Picker("Copy", selection: Binding(get: { selected }, set: { selection = $0 })) {
-                    ForEach(Array(groups.enumerated()), id: \.offset) { g, group in
-                        Section(group.lastHop.map { "Via " + store.repeaterLabel($0) } ?? "Straight from the sender") {
-                            ForEach(Array(group.copies.enumerated()), id: \.offset) { c, copy in
-                                Text(title(group, copy)).tag(CopyRef(group: g, copy: c))
-                            }
-                        }
-                    }
-                }
-                .pickerStyle(.menu)
-                Text("Heard \(total) copies through \(groups.count) repeater\(groups.count == 1 ? "" : "s") in range")
-                    .font(.caption).foregroundStyle(.secondary)
+        // One line per copy, fewest hops first: each line names its last repeater, so no section titles.
+        let refs = groups.indices.flatMap { g in groups[g].copies.indices.map { CopyRef(group: g, copy: $0) } }
+            .sorted { a, b in
+                let (x, y) = (groups[a.group].copies[a.copy], groups[b.group].copies[b.copy])
+                return x.path.count != y.path.count ? x.path.count < y.path.count : x.snr > y.snr
             }
+        if refs.count > 1 {
+            let current = groups[selected.group]
+            Picker("Heard \(refs.count) copies:", selection: Binding(get: { selected }, set: { selection = $0 })) {
+                ForEach(refs, id: \.self) { ref in
+                    Text(title(groups[ref.group], groups[ref.group].copies[ref.copy])).tag(ref)
+                }
+            }
+            .pickerStyle(.menu)
+            .help(current.lastHop.map { "Last through " + store.repeaterLabel($0) + " · " + store.pathLabel(current.copies[selected.copy].path) }
+                  ?? "Heard straight from the sender")
         }
     }
 
-    /// `via Rocca · 3 hops · SNR -12.5`; a shared ID shows its first name and how many others share it.
+    /// `12 hops, last through Rocca · SNR -13.0 · delivered`; a shared ID shows its first name and how many others
+    /// share it.
     private func title(_ group: MessageCopyGroup, _ copy: MessageCopy) -> String {
         let hops = copy.path.count
-        let via = group.lastHop.map { "via " + store.shortRepeaterLabel($0) } ?? "direct"
-        return "\(via) · \(hops) hop\(hops == 1 ? "" : "s") · " + String(format: "SNR %.1f", copy.snr)
+        let route = group.lastHop.map { "\(hops) hop\(hops == 1 ? "" : "s"), last through " + store.shortRepeaterLabel($0) }
+            ?? "straight from the sender"
+        let delivered = copy.path == message.details?.path ? " · delivered" : ""
+        return route + " · " + String(format: "SNR %.1f", copy.snr) + delivered
     }
 
     /// The selected copy; at first the one the radio delivered (its route can be pinged), else the first.
