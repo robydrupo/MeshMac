@@ -94,6 +94,10 @@ flowchart LR
 ### MeshStore (`@MainActor @Observable`)
 - The only source of truth for UI and printers.
 - Holds connection state, contacts, neighbours, chats and per-message status.
+- Files: `MeshStore.swift` has the class, all its stored state, connecting and the events from the radio;
+  `MeshStore+<topic>.swift` hold one topic each as extensions (Channels, Links, History, Reactions, Echoes, Packets,
+  Paths, Map, Ping, Signal, Settings, Drafts). Extensions cannot hold stored properties, so a topic's state is in
+  `MeshStore.swift` under "State used by the topic files". Public value types are in `StoreTypes.swift`.
 
 ## 4. Startup sequence
 
