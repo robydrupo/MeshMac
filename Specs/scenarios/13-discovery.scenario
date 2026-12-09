@@ -38,6 +38,19 @@ WHEN radio discovery answer from=Faro heard-me=-3.0 snr=-5.0
 THEN discovery
   unknown repeater (ID b5)  they hear me -3.0  I hear them -5.0
 
+SCENARIO A repeater not in my contacts gets the same row whether heard or discovered
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio hears public message from=Marco "a" via=Faro ids=3 bytes snr=-6.0
+WHEN user discovers nearby repeaters
+WHEN radio discovery answer from=Faro heard-me=-3.0 snr=-5.0
+THEN direct repeaters
+  unknown repeater (ID b564fb)  1 packet  SNR -6.0
+THEN discovery
+  unknown repeater (ID b564fb)  they hear me -3.0  I hear them -5.0
+
 SCENARIO Nobody answers within a minute
 GIVEN radio
   device name=MeshCore-Base key=a1b2c3
