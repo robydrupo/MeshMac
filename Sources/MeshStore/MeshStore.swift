@@ -158,12 +158,22 @@ public struct PathView: Sendable, Equatable {
             default: candidates.map(\.name).sorted().joined(separator: " or ") + "?"
             }
         }
+        /// One short line: a shared ID shows its first name and how many others share it (`Rocca +2?`).
+        public var shortLabel: String { PathView.shortLabel(names: candidates.map(\.name).sorted(), id: id) }
     }
 
     public var sender: String?
     public var senderPosition: (lat: Double, lon: Double)?
     public var hops: [Hop]
     public var myPosition: (lat: Double, lon: Double)?
+
+    static func shortLabel(names: [String], id: Data) -> String {
+        switch names.count {
+        case 0: "?" + id.map { String(format: "%02x", $0) }.joined()
+        case 1: names[0]
+        default: "\(names[0]) +\(names.count - 1)?"
+        }
+    }
 
     public static func == (a: PathView, b: PathView) -> Bool {
         a.sender == b.sender && a.hops == b.hops && a.senderPosition?.lat == b.senderPosition?.lat
@@ -2371,6 +2381,13 @@ public final class MeshStore {
 
     /// The name of a repeater ID, as in the chat.
     public func repeaterLabel(_ id: Data) -> String { relayLabel(id) }
+
+    /// The name of a repeater ID on one short line: a shared ID shows its first name and how many others share it.
+    public func shortRepeaterLabel(_ id: Data) -> String {
+        let names = contacts.filter { ($0.type == .repeater || $0.type == .room) && $0.publicKey.prefix(id.count) == id }
+            .map(\.name).sorted()
+        return PathView.shortLabel(names: names, id: id)
+    }
 
     /// The path of one copy of a message, for the map.
     public func pathView(of message: ChatMessage, copy: MessageCopy) -> PathView? {

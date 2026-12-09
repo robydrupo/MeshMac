@@ -36,7 +36,8 @@ struct PathPanel: View {
             List {
                 if let sender = view.sender { row("from", sender) }
                 ForEach(Array(view.hops.enumerated()), id: \.offset) { index, hop in
-                    row("\(index + 1)", hop.label + (hop.candidates.count > 1 ? (hop.placed.map { " · map: \($0.name)?" } ?? "") : ""))
+                    row("\(index + 1)", hop.shortLabel,
+                        help: hop.label + (hop.candidates.count > 1 ? (hop.placed.map { " · map: \($0.name)?" } ?? "") : ""))
                 }
                 row("", "me")
             }
@@ -68,11 +69,13 @@ struct PathPanel: View {
         .frame(width: 420, height: height)
     }
 
-    private func row(_ index: String, _ text: String) -> some View {
+    /// One line per hop; the full text (every name sharing the ID, where the map puts it) on hover.
+    private func row(_ index: String, _ text: String, help: String? = nil) -> some View {
         HStack {
             Text(index).foregroundStyle(.secondary).frame(width: 34, alignment: .trailing).monospacedDigit()
-            Text(text).textSelection(.enabled)
+            Text(text).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
         }
+        .help(help ?? text)
     }
 
     private struct Point {
@@ -104,61 +107,87 @@ struct PathPanel: View {
     }
 }
 
-/// Every copy of a message heard: one tab per repeater my radio heard directly, the copies through it, and the
-/// selected copy's path on the map. With no copies known it is the single path, as before.
+/// Every copy of a message heard: a fixed-width list of the repeaters my radio heard it from directly, each with
+/// its copies, and the selected copy's path on the map. With no copies known it is the single path, as before.
 struct MessageCopiesPanel: View {
     let store: MeshStore
     let message: ChatMessage
-    @State private var groupIndex = 0
-    @State private var copyIndex = 0
+    @State private var selection: CopyRef?
+
+    struct CopyRef: Hashable {
+        var group: Int
+        var copy: Int
+    }
 
     var body: some View {
         let groups = store.copyGroups(of: message)
         if groups.isEmpty {
             if let view = store.pathView(of: message) { PathPanel(view: view, store: store, message: message) }
         } else {
-            let group = groups[min(groupIndex, groups.count - 1)]
-            let copy = group.copies[min(copyIndex, group.copies.count - 1)]
+            let selected = resolved(groups)
+            let copy = groups[selected.group].copies[selected.copy]
             VStack(alignment: .leading, spacing: 8) {
                 let copies = groups.reduce(0) { $0 + $1.copies.count }
                 Text("Heard \(copies) cop\(copies == 1 ? "y" : "ies") through \(groups.count) repeater\(groups.count == 1 ? "" : "s") in range")
                     .font(.headline)
-                Picker("Heard from", selection: $groupIndex) {
-                    ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-                        Text(tabTitle(group)).tag(index)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .onChange(of: groupIndex) { copyIndex = 0 }
-                if group.copies.count > 1 {
-                    Picker("Copy", selection: $copyIndex) {
-                        ForEach(Array(group.copies.enumerated()), id: \.offset) { index, copy in
-                            Text("\(store.pathLabel(copy.path))  ·  " + String(format: "SNR %.1f", copy.snr)).tag(index)
+                    .padding([.top, .horizontal])
+                HStack(alignment: .top, spacing: 0) {
+                    List(selection: $selection) {
+                        ForEach(Array(groups.enumerated()), id: \.offset) { g, group in
+                            Section {
+                                ForEach(Array(group.copies.enumerated()), id: \.offset) { c, copy in
+                                    copyRow(copy).tag(CopyRef(group: g, copy: c))
+                                }
+                            } header: {
+                                groupHeader(group)
+                            }
                         }
                     }
-                    .pickerStyle(.radioGroup)
-                    .labelsHidden()
-                }
-                if let view = store.pathView(of: message, copy: copy) {
-                    // Ping This Route pings the route of the copy the radio delivered: offer it on that copy only.
-                    let delivered = copy.path == message.details?.path
-                    PathPanel(view: view, store: delivered ? store : nil, message: delivered ? message : nil, height: 560)
-                        .id("\(groupIndex)-\(copyIndex)")
-                } else {
-                    Text("Heard straight from the sender · " + String(format: "SNR %.1f", copy.snr))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 420, alignment: .leading)
+                    .listStyle(.sidebar)
+                    .frame(width: 240, height: 560)
+                    if let view = store.pathView(of: message, copy: copy) {
+                        // Ping This Route pings the route of the copy the radio delivered: offer it on that copy only.
+                        let delivered = copy.path == message.details?.path
+                        PathPanel(view: view, store: delivered ? store : nil, message: delivered ? message : nil, height: 560)
+                            .id(selected)
+                    } else {
+                        Text("Heard straight from the sender · " + String(format: "SNR %.1f", copy.snr))
+                            .foregroundStyle(.secondary)
+                            .padding()
+                            .frame(width: 420, height: 560, alignment: .topLeading)
+                    }
                 }
             }
-            .padding(.top)
-            .padding(.horizontal)
         }
     }
 
-    private func tabTitle(_ group: MessageCopyGroup) -> String {
-        guard let hop = group.lastHop else { return "Direct" }
-        let name = store.repeaterLabel(hop)
-        return group.copies.count > 1 ? "\(name) (\(group.copies.count))" : name
+    /// The selected copy; at first the one the radio delivered (its route can be pinged), else the first.
+    private func resolved(_ groups: [MessageCopyGroup]) -> CopyRef {
+        if let selection, selection.group < groups.count, selection.copy < groups[selection.group].copies.count { return selection }
+        for (g, group) in groups.enumerated() {
+            if let c = group.copies.firstIndex(where: { $0.path == message.details?.path }) { return CopyRef(group: g, copy: c) }
+        }
+        return CopyRef(group: 0, copy: 0)
+    }
+
+    private func groupHeader(_ group: MessageCopyGroup) -> some View {
+        let name = group.lastHop.map(store.shortRepeaterLabel) ?? "Direct"
+        let full = group.lastHop.map(store.repeaterLabel) ?? "Heard straight from the sender"
+        return HStack {
+            Text(name).lineLimit(1).truncationMode(.middle)
+            Spacer()
+            if group.copies.count > 1 { Text("\(group.copies.count)").foregroundStyle(.secondary).monospacedDigit() }
+        }
+        .help(full)
+    }
+
+    private func copyRow(_ copy: MessageCopy) -> some View {
+        let hops = copy.path.count
+        return HStack {
+            Text(hops == 0 ? "from the sender" : "\(hops) hop\(hops == 1 ? "" : "s")")
+            Spacer()
+            Text(String(format: "SNR %.1f", copy.snr)).foregroundStyle(.secondary).monospacedDigit()
+        }
+        .help(hops == 0 ? "Heard straight from the sender" : store.pathLabel(copy.path))
     }
 }
