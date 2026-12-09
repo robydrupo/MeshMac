@@ -151,15 +151,9 @@ public struct PathView: Sendable, Equatable {
         public var candidates: [Contact]
         /// Where the map puts it: the only candidate with a position, or the one closest to the previous hop.
         public var placed: Contact?
-        public var label: String {
-            switch candidates.count {
-            case 0: "?" + id.hexString
-            case 1: candidates[0].name
-            default: candidates.map(\.name).sorted().joined(separator: " or ") + "?"
-            }
-        }
+        public var label: String { PathView.label(names: candidates.map(\.name), id: id) }
         /// One short line: a shared ID shows its first name and how many others share it (`Rocca +2?`).
-        public var shortLabel: String { PathView.shortLabel(names: candidates.map(\.name).sorted(), id: id) }
+        public var shortLabel: String { PathView.label(names: candidates.map(\.name), id: id, short: true) }
     }
 
     public var sender: String?
@@ -167,11 +161,14 @@ public struct PathView: Sendable, Equatable {
     public var hops: [Hop]
     public var myPosition: (lat: Double, lon: Double)?
 
-    static func shortLabel(names: [String], id: Data) -> String {
+    /// A repeater ID as a name, the one wording used everywhere: `?<hex>` when no contact has it, the name when one
+    /// does, `A or B?` when several share it (short: `A +1?`, the first name and how many others).
+    static func label(names: [String], id: Data, short: Bool = false) -> String {
+        let names = names.sorted()
         switch names.count {
-        case 0: "?" + id.hexString
-        case 1: names[0]
-        default: "\(names[0]) +\(names.count - 1)?"
+        case 0: return "?" + id.hexString
+        case 1: return names[0]
+        default: return short ? "\(names[0]) +\(names.count - 1)?" : names.joined(separator: " or ") + "?"
         }
     }
 
@@ -1106,13 +1103,14 @@ public final class MeshStore {
     /// The repeater a path ID stands for: a name, `A or B?` when several share it, or `an unknown repeater`.
     /// Only repeaters and room servers pass packets on; path entries are key prefixes (Mesh.cpp:349).
     private func relayLabel(_ hop: Data) -> String {
-        let names = contacts.filter { ($0.type == .repeater || $0.type == .room) && $0.publicKey.prefix(hop.count) == hop }
-            .map(\.name).sorted()
-        switch names.count {
-        case 0: return "an unknown repeater"
-        case 1: return names[0]
-        default: return names.joined(separator: " or ") + "?"
-        }
+        let names = repeaterCandidates(hop).map(\.name)
+        return names.isEmpty ? "an unknown repeater" : PathView.label(names: names, id: hop)
+    }
+
+    /// Repeaters and room servers whose key starts with this path ID: path entries are key prefixes (Mesh.cpp:349),
+    /// and only they pass packets on. None = unknown, several = the ID is shared.
+    func repeaterCandidates(_ id: Data) -> [Contact] {
+        contacts.filter { $0.type.relays && $0.publicKey.prefix(id.count) == id }
     }
 
     // MARK: History
@@ -1330,16 +1328,8 @@ public final class MeshStore {
         return "via " + ids.map(pathLabel).joined(separator: " › ")
     }
 
-    /// A path ID as a name: `?<hex>` unknown, `A/B?` ambiguous. Only repeaters and room servers pass packets on.
-    private func pathLabel(_ id: Data) -> String {
-        let names = contacts.filter { ($0.type == .repeater || $0.type == .room) && $0.publicKey.prefix(id.count) == id }
-            .map(\.name).sorted()
-        switch names.count {
-        case 0: return "?" + id.hexString
-        case 1: return names[0]
-        default: return names.joined(separator: "/") + "?"
-        }
-    }
+    /// A path ID as a name: `?<hex>` unknown, `A or B?` shared.
+    private func pathLabel(_ id: Data) -> String { PathView.label(names: repeaterCandidates(id).map(\.name), id: id) }
 
     private func details(_ p: MeshPacket) -> String? {
         let myID = device?.publicKey.first
@@ -1876,7 +1866,7 @@ public final class MeshStore {
     /// Pings a repeater or room server with a trace. Transmits: the UI asks for confirmation first.
     public func ping(_ name: String) {
         guard let contact = contacts.first(where: { $0.name == name }) else { return }
-        guard contact.type == .repeater || contact.type == .room else {
+        guard contact.type.relays else {
             startPing(target: name, names: [], ids: [], refusal: .cannotPing(name))
             return
         }
@@ -1899,7 +1889,7 @@ public final class MeshStore {
 
     /// The route choices whose name contains `text` (ignoring case and accents), in the same order.
     public func pingRouteChoices(matching text: String) -> [(name: String, heardDirectly: Bool)] {
-        contacts.filter { ($0.type == .repeater || $0.type == .room) && Self.name($0.name, matches: text) }
+        contacts.filter { $0.type.relays && Self.name($0.name, matches: text) }
             .map { (name: $0.name, heardDirectly: $0.routeHops == 0 || $0.isNeighbour) }
             .sorted { $0.heardDirectly != $1.heardDirectly ? $0.heardDirectly : $0.name < $1.name }
     }
@@ -1912,7 +1902,7 @@ public final class MeshStore {
             guard let contact = contacts.first(where: { $0.name == name }) else {
                 return startPing(target: "", names: [], ids: [], refusal: .cannotPingRoute("\(name) is not a contact"))
             }
-            guard contact.type == .repeater || contact.type == .room else {
+            guard contact.type.relays else {
                 let kind = contact.type == .sensor ? "a sensor" : "a companion"
                 return startPing(target: "", names: [], ids: [], refusal: .cannotPingRoute(
                     "\(name) is \(kind): only repeaters and room servers pass a ping on"))
@@ -2302,7 +2292,7 @@ public final class MeshStore {
     /// A repeater (or room server) seen at `hops` from me, by ID or key prefix; ignored if the prefix matches
     /// several contacts (1-byte IDs are often shared).
     private func noteRelay(_ prefix: Data, hops: Int) {
-        let matches = contacts.filter { ($0.type == .repeater || $0.type == .room) && $0.publicKey.prefix(prefix.count) == prefix }
+        let matches = repeaterCandidates(prefix)
         guard matches.count == 1, let key = matches.first?.publicKey else { return }
         relayHops[key] = min(relayHops[key] ?? hops, hops)
     }
@@ -2367,7 +2357,7 @@ public final class MeshStore {
             if let relay = entry.relay {
                 groups[rowLabel(relay), default: []].append(entry.snr)
             } else if let key = entry.advertKey,
-                      let contact = contacts.first(where: { $0.publicKey == key && ($0.type == .repeater || $0.type == .room) }) {
+                      let contact = contacts.first(where: { $0.publicKey == key && $0.type.relays }) {
                 groups[contact.name, default: []].append(entry.snr)
             }
         }
@@ -2521,9 +2511,7 @@ public final class MeshStore {
 
     /// The name of a repeater ID on one short line: a shared ID shows its first name and how many others share it.
     public func shortRepeaterLabel(_ id: Data) -> String {
-        let names = contacts.filter { ($0.type == .repeater || $0.type == .room) && $0.publicKey.prefix(id.count) == id }
-            .map(\.name).sorted()
-        return PathView.shortLabel(names: names, id: id)
+        PathView.label(names: repeaterCandidates(id).map(\.name), id: id, short: true)
     }
 
     /// The path of one copy of a message, for the map.
@@ -2567,7 +2555,7 @@ public final class MeshStore {
         let senderPosition = senderContact.flatMap { c in c.latitude.flatMap { lat in c.longitude.map { (lat, $0) } } }
         var previous = senderPosition
         let hops = ids.map { id -> PathView.Hop in
-            let candidates = contacts.filter { ($0.type == .repeater || $0.type == .room) && $0.publicKey.prefix(id.count) == id }
+            let candidates = repeaterCandidates(id)
             let located = candidates.filter { $0.latitude != nil && $0.longitude != nil }
             var placed: Contact?
             if candidates.count == 1 {

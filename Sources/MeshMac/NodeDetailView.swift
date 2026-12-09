@@ -23,7 +23,7 @@ struct NodeDetailView: View {
                             .frame(height: 220)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
-                    if contact.type == .repeater || contact.type == .room {
+                    if contact.type.relays {
                         PingSection(store: store, contact: contact, date: timeline.date) { confirmPing = true }
                     }
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {

@@ -17,7 +17,7 @@ struct ContentView: View {
         } detail: {
             if case .contact(let name) = selection,
                let contact = store.contacts.first(where: { $0.name == name }),
-               contact.type == .repeater || contact.type == .room {
+               contact.type.relays {
                 // Repeaters and rooms: details, not a chat.
                 NodeDetailView(store: store, contact: contact)
                     .id(selection)

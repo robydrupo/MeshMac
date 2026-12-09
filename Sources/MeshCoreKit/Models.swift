@@ -17,6 +17,9 @@ public enum ContactType: String, Sendable, Equatable, CaseIterable {
         case .none, .other: .unknown
         }
     }
+
+    /// Repeaters and room servers pass packets on (and answer pings); companions and sensors do not.
+    public var relays: Bool { self == .repeater || self == .room }
 }
 
 /// A node known to the radio.
