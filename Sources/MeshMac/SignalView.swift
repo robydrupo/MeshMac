@@ -112,8 +112,10 @@ struct SignalView: View {
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 GridRow {
                     Text("Repeater")
-                    Text("I hear them")
-                    Text("They hear me")
+                    Text("I hear them (SNR dB)")
+                        .help("How well your radio hears this repeater: average over the last hour; the latest reading and its trend while Live is on")
+                    Text("They hear me (SNR dB)")
+                        .help("How well this repeater heard you, from Discover who hears me…")
                     Text("Packets")
                 }
                 .font(.caption).foregroundStyle(.secondary)

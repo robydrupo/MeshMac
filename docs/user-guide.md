@@ -78,6 +78,7 @@ region, so they may not reach everyone in the channel; what you receive does not
 | Check signal, noise and airtime | **Signal** (⇧⌘S). |
 | Find a better spot for the radio | **Signal** → **Live** on, then move the radio. Listening only. |
 | See who hears *you* | **Signal** → **Discover who hears me…** (one short transmission). |
+| Read the repeaters table | **Signal** → **Repeaters heard directly**: **I hear them** = how well your radio hears each one, **They hear me** = how well it heard you (after Discover). Both are SNR in dB: higher is better. A repeater not in your contacts shows as "unknown repeater (ID …)", one row even when its ID arrives at different lengths. |
 | See nodes on a map | **Map** (⇧⌘M). Icon = type, colour = how it was heard (legend bottom-left). |
 | See every packet heard | **Packets and frames** → **Packets**. **Frames** = the raw Bluetooth traffic. |
 
