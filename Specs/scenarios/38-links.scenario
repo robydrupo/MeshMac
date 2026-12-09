@@ -1,0 +1,118 @@
+# meshcore:// links (firmware docs/qr_codes.md; the MeshCore phone app's QR codes use the same format):
+#   meshcore://channel/add?name=<url-encoded>&secret=<32 hex>[&region_scope=<url-encoded>]
+#   meshcore://contact/add?name=<url-encoded>&public_key=<64 hex>&type=<1 companion|2 repeater|3 room|4 sensor>
+# Anyone can post a link: opening it only shows an offer, and nothing is written until the user accepts.
+# region_scope belongs to the app (the firmware has no per-channel region, MyMesh.cpp:515). MeshMac never
+# changes the radio's region for it: it warns when the link's region differs from the radio's default region.
+# Links are found when a message is shown, so older messages (and history) have them too.
+
+SCENARIO Opening a channel link shows what it would join, and writes nothing
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens link "meshcore://channel/add?name=Amici+%F0%9F%8F%A0&secret=00112233445566778899aabbccddeeff"
+THEN link offer
+  join channel  Amici 🏠
+THEN radio receives
+
+SCENARIO Accepting a channel link adds the channel
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens link "meshcore://channel/add?name=Amici+%F0%9F%8F%A0&secret=00112233445566778899aabbccddeeff"
+WHEN user accepts the link
+THEN radio receives
+  set_channel  index=1  name="Amici 🏠"  secret=00112233445566778899aabbccddeeff
+  get_channel  index=1
+THEN channels
+  0  Public
+  1  Amici 🏠
+
+SCENARIO A link whose region differs from the radio's warns, and the radio's region is not changed
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings region=colle
+GIVEN app connected
+WHEN user opens link "meshcore://channel/add?name=Amici&secret=00112233445566778899aabbccddeeff&region_scope=%23rocca"
+THEN link offer
+  join channel  Amici
+  warning  this channel's region is #rocca, your radio's default region is #colle: messages you send here may not reach everyone in the channel
+WHEN user accepts the link
+THEN radio receives
+  set_channel  index=1  name="Amici"  secret=00112233445566778899aabbccddeeff
+  get_channel  index=1
+
+SCENARIO A link in the radio's own region has no warning
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings region=rocca
+GIVEN app connected
+WHEN user opens link "meshcore://channel/add?name=Amici&secret=00112233445566778899aabbccddeeff&region_scope=%23rocca"
+THEN link offer
+  join channel  Amici
+
+SCENARIO A link with a region, on a radio with no default region, warns
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens link "meshcore://channel/add?name=Amici&secret=00112233445566778899aabbccddeeff&region_scope=%23rocca"
+THEN link offer
+  join channel  Amici
+  warning  this channel's region is #rocca, your radio has no default region: messages you send here may not reach everyone in the channel
+
+SCENARIO A hashtag link without a key uses the key from its name
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens link "meshcore://channel/add?name=%23Ciclismo"
+WHEN user accepts the link
+THEN radio receives
+  set_channel  index=1  name="#ciclismo"  secret=e8651033ec8431d8345cf920df03e166
+  get_channel  index=1
+
+SCENARIO A hashtag link with a key that is not its name's key is flagged
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens link "meshcore://channel/add?name=%23ciclismo&secret=00112233445566778899aabbccddeeff"
+THEN link offer
+  join channel  #ciclismo
+  warning  this is not the usual key of #ciclismo: it is a different channel with the same name
+
+SCENARIO A link with a bad key is refused
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens link "meshcore://channel/add?name=Amici&secret=0011"
+THEN link offer
+  not a valid channel link: the key must be 32 hexadecimal characters
+
+SCENARIO A link to a channel I already have says so
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 #ciclismo
+GIVEN app connected
+WHEN user opens link "meshcore://channel/add?name=%23ciclismo&secret=e8651033ec8431d8345cf920df03e166"
+THEN link offer
+  you already have this channel: #ciclismo in slot 1
+
+SCENARIO Sharing a channel as a link
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  channel 1 Amici key=00112233445566778899aabbccddeeff
+GIVEN app connected
+THEN channel link Amici
+  meshcore://channel/add?name=Amici&secret=00112233445566778899aabbccddeeff
+
+SCENARIO Accepting a contact link adds the contact to the radio, with no route yet
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens link "meshcore://contact/add?name=Rocca&public_key=5e1ec7ed5e1ec7ed5e1ec7ed5e1ec7ed5e1ec7ed5e1ec7ed5e1ec7ed5e1ec7ed&type=2"
+THEN link offer
+  add contact  Rocca  repeater
+WHEN user accepts the link
+THEN radio receives
+  add_contact  key=5e1ec7ed5e1ec7ed5e1ec7ed5e1ec7ed5e1ec7ed5e1ec7ed5e1ec7ed5e1ec7ed  type=repeater  name="Rocca"  path=unknown
+THEN contacts
+  Rocca  repeater  path unknown

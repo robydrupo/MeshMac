@@ -41,7 +41,7 @@ GIVEN radio                        # initial state of the radio's digital twin
   settings [airtime=<factor>] [share-location=yes|no] [max-contacts=<n>] [max-channels=<n>] [region=<name>]   # defaults 1.0, no, 350, 40, none
   packets received=<n> errors=<n>  # the radio's packet counters since boot (each packet heard adds one received)
   airtime tx=<s> rx=<s> [noise=<dBm>]   # the radio's airtime counters since boot (seconds); noise floor (default -118)
-  channel <slot> <name>            # a channel slot in use (slot 0 is always Public); "#name" = hashtag key
+  channel <slot> <name> [key=<32 hex>]   # a channel slot in use (slot 0 is always Public); "#name" = hashtag key
 GIVEN app connected                # skip connection: client already connected to the radio
 GIVEN app disconnected
 
@@ -88,6 +88,8 @@ THEN <projection>                  # expected text, compared line by line
 | `restarts the app` | — (the app reloads its stored history and reconnects to the last radio) |
 | `keeps history of` | `channel <name>` or `public channel` (mark a channel "keep history") |
 | `deletes history of` | `<contact>`, `public channel` or `channel <name>` |
+| `opens link` | `"<meshcore:// link>"` (clicked in a message or opened from another app: the app shows what it would add, nothing is written) |
+| `accepts the link` | — (adds what the open link offers) |
 | `discovers nearby repeaters` | — (sends one zero-hop discovery request; the app asks for confirmation first) |
 
 ### Radio events
@@ -154,6 +156,8 @@ THEN <projection>                  # expected text, compared line by line
 | `radio settings` | `<setting>  <value>  [ok \| suggest …: <why> \| note: …]`: frequency, bandwidth, spreading factor, coding rate, transmit power, airtime limit, path hash size, auto-add contacts, contacts, location sharing, default region, battery |
 | `radio setting <setting>` | that one line of `radio settings` |
 | `region check <name>` | `<name>  <n> of <m> region-scoped packets heard match` |
+| `link offer` | what the last opened link would add: `join channel  <name>` or `add contact  <name>  <type>`, then `warning  <why>` lines; or why it cannot: one line |
+| `channel link <name>` | the `meshcore://channel/add` link that shares that channel |
 | `settings message` | why the last change was not applied, if it was not |
 | `error` | the error shown to the user, if any (empty = none) |
 | `advert status` | `<zero-hop\|flood> advert sent  <result>`: `listening for repeats…`, `repeated by <names>  <n> cop(y/ies) heard, farthest <n> hop(s)`, `no repeat heard here` (after 1 min), or for zero-hop `not repeated by design: use Discover to see who hears you`; empty again 1 min after a zero-hop advert, 10 min after a flood advert |
