@@ -6,18 +6,35 @@ import SwiftUI
 /// The repeaters a message or packet came through, sender to me, with a map of the hops whose position is known.
 /// Solid lines join consecutive known hops; dashed lines cross gaps (hops with no known position). "?" marks a
 /// guess for a shared ID. Map tiles come from Apple.
-struct PathPanel: View {
+struct PathPanel<Accessory: View>: View {
     let view: PathView
     /// When set (a message's path): offers to ping the route.
     var store: MeshStore?
     var message: ChatMessage?
-    /// Smaller inside the copies panel, which adds its own controls above.
-    var height: CGFloat = 640
+    /// Shown under the title (the copies panel puts its copy menu there).
+    @ViewBuilder var accessory: Accessory
     @State private var confirmPing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Path · \(view.hops.count) hop\(view.hops.count == 1 ? "" : "s")").font(.headline)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Path · \(view.hops.count) hop\(view.hops.count == 1 ? "" : "s")").font(.headline)
+                Spacer()
+                if let store, let message, let route = store.pingRoute(of: message) {
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        Button("Ping This Route…") { confirmPing = true }
+                            .disabled(!store.connection.isConnected || store.isPingWaiting(at: timeline.date))
+                            .help("Sends a trace to \(route.target) and back, collecting the SNR at every hop")
+                    }
+                    .fixedSize()
+                    .confirmationDialog("Ping this route?", isPresented: $confirmPing) {
+                        Button("Send ping") { store.pingPath(of: message) }
+                    } message: {
+                        Text("Sends a trace me → \((route.names + ["me"]).joined(separator: " → ")): \(route.ids.count + 1) short transmissions on the mesh.")
+                    }
+                }
+            }
+            accessory
             if points.count >= 1 {
                 Map(initialPosition: .automatic) {
                     ForEach(Array(points.enumerated()), id: \.offset) { _, point in
@@ -28,12 +45,13 @@ struct PathPanel: View {
                             .stroke(.blue, style: StrokeStyle(lineWidth: 2, dash: pair.1.gapBefore ? [6, 4] : []))
                     }
                 }
-                .frame(height: 260)
+                .frame(height: 240)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             } else {
                 Text("No positions known for this path.").foregroundStyle(.secondary)
             }
-            List {
+            // Plain rows sized to the path; only a long path scrolls.
+            let rows = VStack(alignment: .leading, spacing: 4) {
                 if let sender = view.sender { row("from", sender) }
                 ForEach(Array(view.hops.enumerated()), id: \.offset) { index, hop in
                     row("\(index + 1)", hop.shortLabel,
@@ -41,35 +59,28 @@ struct PathPanel: View {
                 }
                 row("", "me")
             }
-            .listStyle(.inset)
+            if view.hops.count > 12 {
+                ScrollView { rows.frame(maxWidth: .infinity, alignment: .leading) }.frame(height: 300)
+            } else {
+                rows
+            }
             if let store, let message, let route = store.pingRoute(of: message) {
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Button("Ping This Route…") { confirmPing = true }
-                                .disabled(!store.connection.isConnected || store.isPingWaiting(at: timeline.date))
-                                .help("Sends a trace to \(route.target) and back, collecting the SNR at every hop")
-                            Spacer()
-                            PingStatusText(store: store, target: route.target, date: timeline.date)
-                        }
+                        PingStatusText(store: store, target: route.target, date: timeline.date)
                         RouteDiagram(store: store, target: route.target, date: timeline.date)
                         if case .noAnswer(let name) = store.pingStatus(at: timeline.date), name == route.target {
                             WeakLinkSection(store: store, date: timeline.date)
                         }
                     }
                 }
-                .confirmationDialog("Ping this route?", isPresented: $confirmPing) {
-                    Button("Send ping") { store.pingPath(of: message) }
-                } message: {
-                    Text("Sends a trace me → \((route.names + ["me"]).joined(separator: " → ")): \(route.ids.count + 1) short transmissions on the mesh.")
-                }
             }
         }
         .padding()
-        .frame(width: 420, height: height)
+        .frame(width: 420)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// One line per hop; the full text (every name sharing the ID, where the map puts it) on hover.
     private func row(_ index: String, _ text: String, help: String? = nil) -> some View {
         HStack {
             Text(index).foregroundStyle(.secondary).frame(width: 34, alignment: .trailing).monospacedDigit()
@@ -107,8 +118,14 @@ struct PathPanel: View {
     }
 }
 
-/// Every copy of a message heard: a fixed-width list of the repeaters my radio heard it from directly, each with
-/// its copies, and the selected copy's path on the map. With no copies known it is the single path, as before.
+extension PathPanel where Accessory == EmptyView {
+    init(view: PathView, store: MeshStore? = nil, message: ChatMessage? = nil) {
+        self.init(view: view, store: store, message: message) { EmptyView() }
+    }
+}
+
+/// Every copy of a message heard: a pop-up menu of the copies, one section per repeater my radio heard directly,
+/// above the selected copy's path. With one copy there is nothing to choose; with none known, the single path.
 struct MessageCopiesPanel: View {
     let store: MeshStore
     let message: ChatMessage
@@ -126,39 +143,51 @@ struct MessageCopiesPanel: View {
         } else {
             let selected = resolved(groups)
             let copy = groups[selected.group].copies[selected.copy]
-            VStack(alignment: .leading, spacing: 8) {
-                let copies = groups.reduce(0) { $0 + $1.copies.count }
-                Text("Heard \(copies) cop\(copies == 1 ? "y" : "ies") through \(groups.count) repeater\(groups.count == 1 ? "" : "s") in range")
-                    .font(.headline)
-                    .padding([.top, .horizontal])
-                HStack(alignment: .top, spacing: 0) {
-                    List(selection: $selection) {
-                        ForEach(Array(groups.enumerated()), id: \.offset) { g, group in
-                            Section {
-                                ForEach(Array(group.copies.enumerated()), id: \.offset) { c, copy in
-                                    copyRow(copy).tag(CopyRef(group: g, copy: c))
-                                }
-                            } header: {
-                                groupHeader(group)
+            if let view = store.pathView(of: message, copy: copy) {
+                // Ping This Route pings the route of the copy the radio delivered: offer it on that copy only.
+                let delivered = copy.path == message.details?.path
+                PathPanel(view: view, store: delivered ? store : nil, message: delivered ? message : nil) {
+                    copyMenu(groups, selected: selected)
+                }
+                .id(selected)
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Heard straight from the sender").font(.headline)
+                    copyMenu(groups, selected: selected)
+                    Text(String(format: "SNR %.1f", copy.snr)).foregroundStyle(.secondary)
+                }
+                .padding()
+                .frame(width: 420, alignment: .leading)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func copyMenu(_ groups: [MessageCopyGroup], selected: CopyRef) -> some View {
+        let total = groups.reduce(0) { $0 + $1.copies.count }
+        if total > 1 {
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("Copy", selection: Binding(get: { selected }, set: { selection = $0 })) {
+                    ForEach(Array(groups.enumerated()), id: \.offset) { g, group in
+                        Section(group.lastHop.map { "Via " + store.repeaterLabel($0) } ?? "Straight from the sender") {
+                            ForEach(Array(group.copies.enumerated()), id: \.offset) { c, copy in
+                                Text(title(group, copy)).tag(CopyRef(group: g, copy: c))
                             }
                         }
                     }
-                    .listStyle(.sidebar)
-                    .frame(width: 240, height: 560)
-                    if let view = store.pathView(of: message, copy: copy) {
-                        // Ping This Route pings the route of the copy the radio delivered: offer it on that copy only.
-                        let delivered = copy.path == message.details?.path
-                        PathPanel(view: view, store: delivered ? store : nil, message: delivered ? message : nil, height: 560)
-                            .id(selected)
-                    } else {
-                        Text("Heard straight from the sender · " + String(format: "SNR %.1f", copy.snr))
-                            .foregroundStyle(.secondary)
-                            .padding()
-                            .frame(width: 420, height: 560, alignment: .topLeading)
-                    }
                 }
+                .pickerStyle(.menu)
+                Text("Heard \(total) copies through \(groups.count) repeater\(groups.count == 1 ? "" : "s") in range")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// `via Rocca · 3 hops · SNR -12.5`; a shared ID shows its first name and how many others share it.
+    private func title(_ group: MessageCopyGroup, _ copy: MessageCopy) -> String {
+        let hops = copy.path.count
+        let via = group.lastHop.map { "via " + store.shortRepeaterLabel($0) } ?? "direct"
+        return "\(via) · \(hops) hop\(hops == 1 ? "" : "s") · " + String(format: "SNR %.1f", copy.snr)
     }
 
     /// The selected copy; at first the one the radio delivered (its route can be pinged), else the first.
@@ -168,26 +197,5 @@ struct MessageCopiesPanel: View {
             if let c = group.copies.firstIndex(where: { $0.path == message.details?.path }) { return CopyRef(group: g, copy: c) }
         }
         return CopyRef(group: 0, copy: 0)
-    }
-
-    private func groupHeader(_ group: MessageCopyGroup) -> some View {
-        let name = group.lastHop.map(store.shortRepeaterLabel) ?? "Direct"
-        let full = group.lastHop.map(store.repeaterLabel) ?? "Heard straight from the sender"
-        return HStack {
-            Text(name).lineLimit(1).truncationMode(.middle)
-            Spacer()
-            if group.copies.count > 1 { Text("\(group.copies.count)").foregroundStyle(.secondary).monospacedDigit() }
-        }
-        .help(full)
-    }
-
-    private func copyRow(_ copy: MessageCopy) -> some View {
-        let hops = copy.path.count
-        return HStack {
-            Text(hops == 0 ? "from the sender" : "\(hops) hop\(hops == 1 ? "" : "s")")
-            Spacer()
-            Text(String(format: "SNR %.1f", copy.snr)).foregroundStyle(.secondary).monospacedDigit()
-        }
-        .help(hops == 0 ? "Heard straight from the sender" : store.pathLabel(copy.path))
     }
 }
