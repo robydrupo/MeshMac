@@ -3,7 +3,9 @@
 # Direct repeaters: each repeater appends its ID to a flood packet's path before passing it on
 # (firmware Mesh.cpp:348-349), so the last ID is the repeater I heard. Direct-routed packets have their path
 # consumed on the way (Mesh.cpp:335-340), so only flood packets count; a zero-hop advert from a repeater counts
-# too. Last 60 minutes, sorted by packets; SNR is the average.
+# too. Last 60 minutes, sorted by packets; SNR is the average. An unknown repeater's shorter ID joins a longer one
+# when that is the only longer ID heard starting with it (repeaters send IDs of 1, 2 or 3 bytes); the row shows the
+# longest ID.
 # Farthest: each node once, at the fewest hops it was heard with; distance only when my radio and the node
 # both have a position. Since connecting, top 5.
 # Activity: packets heard in the last 10 minutes, by type; only types with at least one packet.
@@ -29,6 +31,17 @@ GIVEN app connected
 WHEN radio hears public message from=Marco "a" via=Faro snr=-8.0
 THEN direct repeaters
   unknown repeater (ID b5)  1 packet  SNR -8.0
+
+SCENARIO One unknown repeater heard with IDs of different lengths is one row
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+GIVEN app connected
+WHEN radio hears public message from=Marco "a" via=Faro ids=1 bytes snr=-8.0
+WHEN radio hears public message from=Marco "b" via=Faro ids=2 bytes snr=-6.0
+WHEN radio hears public message from=Marco "c" via=Faro ids=3 bytes snr=-7.0
+THEN direct repeaters
+  unknown repeater (ID b564fb)  3 packets  SNR -7.0
 
 SCENARIO Repeaters not heard for an hour drop off the list
 GIVEN radio
