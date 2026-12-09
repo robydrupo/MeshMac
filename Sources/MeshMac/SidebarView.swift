@@ -8,6 +8,7 @@ struct SidebarView: View {
     @State private var contactFilter = ""
     @State private var contactType: ContactType?
     @State private var qrChannel: ChannelSlot?
+    @State private var regionChannel: ChannelSlot?
 
     var body: some View {
         // The list fills the column; the connection header is pinned above it (the list makes room for it,
@@ -21,7 +22,8 @@ struct SidebarView: View {
                             .tag(ChatID.publicChannel)
                     }
                     ForEach(store.channels) { channel in
-                        Label(channel.name + (store.keptChannels.contains(channel.index) ? " ⏱" : ""),
+                        Label(channel.name + (store.keptChannels.contains(channel.index) ? " ⏱" : "")
+                              + (store.channelRegions[channel.index].map { " · #\($0)" } ?? ""),
                               systemImage: channel.index == 0 ? "globe" : channel.name.hasPrefix("#") ? "number" : "lock")
                             .badge(store.unread[.channel(channel.index)] ?? 0)
                             .tag(ChatID.channel(channel.index))
@@ -38,6 +40,14 @@ struct SidebarView: View {
                                         .help("A meshcore:// link: MeshMac and the MeshCore app join the channel from it")
                                     Button("Show QR Code…") { qrChannel = channel }
                                 }
+                                Divider()
+                                Button(store.channelRegions[channel.index].map { "Channel Region: #\($0)…" } ?? "Channel Region…") {
+                                    regionChannel = channel
+                                }
+                                .disabled(!store.capabilities.supports(.defaultRegion))
+                                .help(store.capabilities.supports(.defaultRegion)
+                                      ? "The region your messages in this channel go out with; everything else keeps your radio's default region"
+                                      : MeshStore.channelRegionNeedsFirmware)
                                 if channel.index != 0 {
                                     Divider()
                                     Button("Remove Channel…", role: .destructive) { ChannelActions.confirmRemove(store, channel) }
@@ -110,6 +120,7 @@ struct SidebarView: View {
                     Divider()
                 }
             }
+            .sheet(item: $regionChannel) { channel in ChannelRegionSheet(store: store, channel: channel) }
             .sheet(item: $qrChannel) { channel in
                 if let link = store.channelLink(channel.name) { ChannelQRSheet(name: channel.name, link: link) }
             }

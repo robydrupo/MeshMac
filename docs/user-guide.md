@@ -59,13 +59,18 @@ when it is too long.
 | Join from a link | Click a `meshcore://channel/add…` link in a message (or open one from another app) → check the name → **Join Channel**. Nothing is added until you press it. |
 | Add a contact from a link | Click a `meshcore://contact/add…` link → **Add Contact**. It has no route until you hear from it. |
 | Share a channel | Right-click it → **Copy Channel Link** (MeshMac and the MeshCore app join from it), **Show QR Code…** (scan it with the MeshCore app on a phone), **Copy Channel Key** (private) or **Copy Channel Name** (hashtag). |
+| Give a channel its own region | Right-click it → **Channel Region…** → type the region (e.g. `#it-laz`) → **Save**. The sidebar shows it next to the name. **Remove Region** goes back to your radio's default. |
 | Remove a channel | Right-click it → **Remove Channel…**. Its messages are deleted from this Mac too. |
 
 Adding or removing a channel or a contact only changes your radio's lists: nothing is transmitted.
 
-A link may name a **region** (e.g. `#it-laz`). MeshMac never changes your radio's region for it: if it differs from
-your radio's default region, the join window warns you. Your messages in that channel travel with your radio's default
-region, so they may not reach everyone in the channel; what you receive does not depend on it.
+**Regions:** your messages travel with your radio's **default region** (Settings), unless the channel has a region of
+its own: then just your messages in that channel use it. Other channels, direct messages and adverts keep the default,
+and MeshMac never changes the radio's default region for a channel. What you receive does not depend on regions.
+Channel regions are kept on this Mac (needs companion firmware 1.15).
+
+A link may name a **region** (e.g. `#it-laz`). If it differs from your radio's default region, the join window
+warns you; give the channel that region with **Channel Region…** after joining.
 
 ---
 
