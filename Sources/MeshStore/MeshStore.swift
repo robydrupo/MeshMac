@@ -2166,10 +2166,10 @@ public final class MeshStore {
 
     public func spotFinderReport(at date: Date) -> SpotFinderReport {
         var latest: [String: (date: Date, snr: Double)] = [:]
+        let rowLabel = directRowLabels(since: date.addingTimeInterval(-Self.directWindow))
         for entry in heardLog where date.timeIntervalSince(entry.date) < Self.liveWindow {
             guard let relay = entry.relay else { continue }
-            let label = relayLabel(relay)
-            let key = label == "an unknown repeater" ? "unknown repeater (ID \(relay.map { String(format: "%02x", $0) }.joined()))" : label
+            let key = rowLabel(relay)
             if latest[key].map({ $0.date <= entry.date }) ?? true { latest[key] = (entry.date, entry.snr) }
         }
         let best = latest.max { ($0.value.snr, $1.key) < ($1.value.snr, $0.key) }
@@ -2177,8 +2177,7 @@ public final class MeshStore {
         var first: [String: Double] = [:]
         for entry in heardLog where entry.date >= (spotFinderOpenedAt ?? .distantFuture) {
             guard let relay = entry.relay else { continue }
-            let label = relayLabel(relay)
-            let key = label == "an unknown repeater" ? "unknown repeater (ID \(relay.map { String(format: "%02x", $0) }.joined()))" : label
+            let key = rowLabel(relay)
             if first[key] == nil { first[key] = entry.snr }
         }
         let all = latest.map { (label: $0.key, snr: $0.value.snr, firstSNR: first[$0.key]) }.sorted { ($0.snr, $1.label) > ($1.snr, $0.label) }
@@ -2323,10 +2322,10 @@ public final class MeshStore {
     /// Repeaters heard directly in the last hour, by packets descending.
     public func directRepeaters(at date: Date) -> [DirectRepeater] {
         var groups: [String: [Double]] = [:]
+        let rowLabel = directRowLabels(since: date.addingTimeInterval(-Self.directWindow))
         for entry in heardLog where date.timeIntervalSince(entry.date) < Self.directWindow {
             if let relay = entry.relay {
-                let label = relayLabel(relay)
-                groups[label == "an unknown repeater" ? "unknown repeater (ID \(relay.map { String(format: "%02x", $0) }.joined()))" : label, default: []].append(entry.snr)
+                groups[rowLabel(relay), default: []].append(entry.snr)
             } else if let key = entry.advertKey,
                       let contact = contacts.first(where: { $0.publicKey == key && ($0.type == .repeater || $0.type == .room) }) {
                 groups[contact.name, default: []].append(entry.snr)
@@ -2334,6 +2333,24 @@ public final class MeshStore {
         }
         return groups.map { DirectRepeater(label: $0.key, packets: $0.value.count, averageSNR: $0.value.reduce(0, +) / Double($0.value.count)) }
             .sorted { ($0.packets, $1.label) > ($1.packets, $0.label) }
+    }
+
+    /// The row label of each repeater ID heard since `start`: its contact's name, or "unknown repeater (ID …)".
+    /// Repeaters send IDs of 1, 2 or 3 bytes, so one unknown repeater can be heard under several: a shorter ID joins
+    /// the longest one when all the longer unknown IDs heard starting with it are one chain (b5, b564, b564fb).
+    private func directRowLabels(since start: Date) -> (Data) -> String {
+        var unknown = Set<Data>()
+        for entry in heardLog where entry.date > start {
+            if let relay = entry.relay, relayLabel(relay) == "an unknown repeater" { unknown.insert(relay) }
+        }
+        return { relay in
+            let label = self.relayLabel(relay)
+            guard label == "an unknown repeater" else { return label }
+            let longer = unknown.filter { $0.count > relay.count && $0.prefix(relay.count) == relay }
+            let tips = longer.filter { id in !longer.contains { $0.count > id.count && $0.prefix(id.count) == id } }
+            let id = tips.count == 1 ? tips.first! : relay
+            return "unknown repeater (ID \(id.map { String(format: "%02x", $0) }.joined()))"
+        }
     }
 
     /// Nodes heard since connecting, each at its fewest hops, top 5 by hops.
