@@ -141,9 +141,16 @@ extension MeshStore {
         if discovery.answers.isEmpty {
             return date.timeIntervalSince(discovery.sentAt) >= Self.discoveryWait ? .noAnswers : .waiting
         }
+        // An unknown repeater takes the row of the ID it was heard with directly (its key starts with that ID), so
+        // "I hear them" and "they hear me" meet on one row; if not heard, the first byte of its key.
+        let start = date.addingTimeInterval(-Self.directWindow)
+        let heardIDs = unknownRelayIDs(since: start)
+        let rowLabel = directRowLabels(since: start)
         return .answers(discovery.answers.map { key, values in
+            let heard = heardIDs.filter { key.prefix($0.count) == $0 }.max { $0.count < $1.count }
             let name = contacts.first { $0.publicKey.prefix(key.count) == key }?.name
-                ?? "unknown repeater (ID \(String(format: "%02x", key.first ?? 0)))"
+                ?? heard.map(rowLabel)
+                ?? "unknown repeater (ID \(key.prefix(1).hexString))"
             return DiscoveredRepeater(label: name, theyHearMe: values.heardMe, iHearThem: values.snr)
         }.sorted { ($0.theyHearMe, $1.label) > ($1.theyHearMe, $0.label) })
     }
@@ -204,10 +211,7 @@ extension MeshStore {
     /// Repeaters send IDs of 1, 2 or 3 bytes, so one unknown repeater can be heard under several: a shorter ID joins
     /// the longest one when all the longer unknown IDs heard starting with it are one chain (b5, b564, b564fb).
     private func directRowLabels(since start: Date) -> (Data) -> String {
-        var unknown = Set<Data>()
-        for entry in heardLog where entry.date > start {
-            if let relay = entry.relay, relayLabel(relay) == "an unknown repeater" { unknown.insert(relay) }
-        }
+        let unknown = unknownRelayIDs(since: start)
         return { relay in
             let label = self.relayLabel(relay)
             guard label == "an unknown repeater" else { return label }
@@ -216,6 +220,11 @@ extension MeshStore {
             let id = tips.count == 1 ? tips.first! : relay
             return "unknown repeater (ID \(id.hexString))"
         }
+    }
+
+    /// IDs of repeaters not in my contacts that passed on packets I heard since `start`.
+    private func unknownRelayIDs(since start: Date) -> Set<Data> {
+        Set(heardLog.filter { $0.date > start }.compactMap(\.relay).filter { relayLabel($0) == "an unknown repeater" })
     }
 
     /// Nodes heard since connecting, each at its fewest hops, top 5 by hops.
