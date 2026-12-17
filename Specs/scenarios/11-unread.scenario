@@ -1,5 +1,8 @@
-# Unread counts: incoming messages in a chat I am not looking at. Opening the chat clears its count.
-# My own messages never count. In memory only: quitting the app resets them.
+# Unread counts: incoming messages I have not seen. A message is seen when its chat is open, the app is in front
+# and I am at the latest messages (not scrolled up); otherwise it counts, the open chat included. Opening a chat,
+# coming back to the app or scrolling to the latest clears the open chat's count. My own messages never count.
+# Opening a chat with unread messages starts at the first of them, marked "new messages" until I leave the chat
+# (as Messages, Slack and Telegram do). In memory only: quitting the app resets them.
 
 SCENARIO Messages in chats I'm not looking at are counted
 GIVEN radio
@@ -48,3 +51,58 @@ WHEN radio visible MeshCore-Base
 WHEN user connects MeshCore-Base
 THEN unread
   public channel  1
+
+SCENARIO Messages in the open chat count while I'm away from the app
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user leaves the app
+WHEN radio channel message from=Marco "ciao"
+THEN unread
+  public channel  1
+WHEN user comes back to the app
+THEN unread
+
+SCENARIO Messages in the open chat count while I'm scrolled up
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens chat public channel
+WHEN user scrolls up
+WHEN radio channel message from=Marco "ciao"
+THEN unread
+  public channel  1
+WHEN user scrolls to the latest
+THEN unread
+
+SCENARIO Opening a chat starts at the first message I haven't seen
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+GIVEN app connected
+WHEN radio channel message from=Marco "ciao"
+WHEN user opens chat public channel
+WHEN user opens chat Giulia
+WHEN radio channel message from=Marco "ci sei?"
+WHEN radio channel message from=Luca "eccomi"
+WHEN user opens chat public channel
+THEN new messages public channel
+  first  < Marco: ci sei?
+  2 new
+THEN unread
+
+SCENARIO The "new messages" mark goes once I leave the chat
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+GIVEN app connected
+WHEN user opens chat Giulia
+WHEN radio channel message from=Marco "ci sei?"
+WHEN user opens chat public channel
+THEN new messages public channel
+  first  < Marco: ci sei?
+  1 new
+WHEN user opens chat Giulia
+WHEN user opens chat public channel
+THEN new messages public channel
