@@ -135,6 +135,11 @@ Only repeaters and room servers pass a ping on: companions can't be pinged.
 Radio, contacts, privacy and advanced settings, with suggestions from what your radio hears.
 Nothing changes until you press **Apply…** and confirm. MeshMac then reads the setting back from the radio.
 
+**Contacts:** the radio never drops a contact for going quiet. When its list is full (350 on a Heltec V4) it either
+**replaces the contact heard from longest ago** (favourites stay) or **stops adding new nodes**: pick one in
+**Contacts → When the list is full**. A replaced contact leaves MeshMac's list too; with "stop adding" on, the sidebar
+warns *Contact list full: new nodes are not being added* until the radio adds one again.
+
 ---
 
 ## 8. History and privacy

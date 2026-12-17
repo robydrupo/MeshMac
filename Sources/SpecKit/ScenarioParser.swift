@@ -183,14 +183,16 @@ private struct Parser {
         case "packets":
             current!.radio!.packets = try packetCounters(tokens.dropFirst(), line: line)
         case "settings":
-            let kv = try keyValues(tokens.dropFirst(), allowed: ["airtime", "share-location", "max-contacts", "max-channels", "region"], line: line)
+            let kv = try keyValues(tokens.dropFirst(), allowed: ["airtime", "share-location", "max-contacts", "max-channels", "region", "replace-oldest"], line: line)
             if let share = kv["share-location"], share != "yes", share != "no" { throw error(line, "share-location must be yes or no") }
+            if let replace = kv["replace-oldest"], replace != "yes", replace != "no" { throw error(line, "replace-oldest must be yes or no") }
             current!.radio!.settings = SettingsSetup(
                 airtimeFactor: try kv["airtime"].map { try double($0, line: line) },
                 shareLocation: kv["share-location"].map { $0 == "yes" },
                 maxContacts: try kv["max-contacts"].map { try int($0, line: line) }, region: kv["region"])
             let maxChannels = try kv["max-channels"].map { try int($0, line: line) }
             current!.radio!.settings?.maxChannels = maxChannels
+            current!.radio!.settings?.replaceOldest = kv["replace-oldest"].map { $0 == "yes" }
         case "channel":
             let key = tokens.count == 4 ? suffix(tokens[3].text, after: "key=") : nil
             guard tokens.count == 3 || key != nil, let slot = Int(tokens[1].text), slot > 0, !tokens[2].isQuoted else {
@@ -404,6 +406,8 @@ private struct Parser {
             if let to = kv["to"], to != "me" { throw error(line, "to= must be me: \(to)") }
             return .hearsPacket(snr: try double(required("snr", kv, line: line), line: line), toMe: kv["to"] == "me")
         }
+        if let name = suffix(text, after: "replaces contact "), !name.isEmpty { return .replacesContact(name) }
+        if text == "reports the contact list is full" { return .reportsContactsFull }
         if let args = suffix(text, after: "path learned ") {
             let tokens = try tokenize(args, line: line)
             guard let name = tokens.first?.text, !name.contains("=") else {
@@ -651,6 +655,8 @@ private struct Parser {
             return .transmitPower(dBm: n)
         }
         if text == "auto-add all" { return .autoAddAll }
+        if text == "when full replace the oldest" { return .replaceOldestWhenFull(true) }
+        if text == "when full stop adding" { return .replaceOldestWhenFull(false) }
         if let rest = suffix(text, after: "auto-add "), let range = rest.range(of: " up to "),
            let hops = suffix(String(rest[range.upperBound...]), before: " hops").flatMap(Int.init) {
             let types = rest[..<range.lowerBound].split(separator: ",").map(String.init)

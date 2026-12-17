@@ -131,6 +131,8 @@ public enum FrameMeaning {
             switch push {
             case .advert(let key): return "advert  key=\(hex(key))"
             case .pathUpdated(let key): return "path_updated  key=\(hex(key))"
+            case .contactDeleted(let key): return "contact_deleted  key=\(hex(key))"
+            case .contactsFull: return "contacts_full"
             case .sendConfirmed(let ack, let trip): return "send_confirmed  ack=\(hex32(ack))  round_trip_ms=\(trip)"
             case .messageWaiting: return "message_waiting"
             case .rxLog(let snr, let rssi, let raw): return "rx_log  snr=\(snr)  rssi=\(rssi)  raw=\(hex(raw))"

@@ -134,7 +134,7 @@ public final class RadioTwin: @unchecked Sendable {
             airtime = setup.airtime ?? Airtime(tx: 0, rx: 0)
             packetCounters = setup.packets ?? PacketCounters(received: 0, errors: 0)
             settings = setup.settings ?? SettingsSetup()
-            (txPower, manualAdd, autoAdd, pathHashMode) = (10, 0, (0, 0), 0)
+            (txPower, manualAdd, autoAdd, pathHashMode) = (10, 0, (settings.replaceOldest == true ? 1 : 0, 0), 0)
             channels = [0: ("Public", ChannelCrypto.publicKey)]
             for channel in setup.channels {
                 channels[channel.slot] = (channel.name, channel.key.flatMap { Data(hex: $0) } ?? Self.channelSecret(channel.name))
@@ -426,6 +426,13 @@ public final class RadioTwin: @unchecked Sendable {
                 contacts[index].routeHops = path
                 contacts[index].lastModified = clock.seconds  // BaseChatMesh.cpp:357
                 return [encode(.push(.pathUpdated(publicKey: contacts[index].publicKey)))]
+            case .replacesContact(let name):
+                // allocateContactSlot (BaseChatMesh.cpp:91-103) -> onContactOverwrite (MyMesh.cpp:343-350).
+                guard let index = contacts.firstIndex(where: { $0.name == name }) else { return [] }
+                let key = contacts.remove(at: index).publicKey
+                return [encode(.push(.contactDeleted(publicKey: key)))]
+            case .reportsContactsFull:
+                return [encode(.push(.contactsFull))]  // onContactsFull, MyMesh.cpp:352-357
             }
         }
     }
@@ -526,7 +533,8 @@ public final class RadioTwin: @unchecked Sendable {
             return "set_other_params  manual_add=\(manual)  telemetry=\(String(format: "0x%02x", telemetry))  location=\(location == 0 ? "off" : "on")  multi_acks=\(multiAcks)"
         case .setAutoAddConfig(let config, let hops):
             let kinds = [(1, "companions"), (2, "repeaters"), (3, "rooms"), (4, "sensors")].filter { (config >> $0.0) & 1 == 1 }.map(\.1)
-            return "set_autoadd_config  \(kinds.joined(separator: ", "))  max_hops=\(hops)"
+            let all = (config & 1 == 1 ? ["overwrite oldest"] : []) + kinds
+            return "set_autoadd_config  \(all.isEmpty ? "no types" : all.joined(separator: ", "))  max_hops=\(hops)"
         case .setDefaultFloodScope(let name, _): return "set_default_flood_scope  \(name ?? "none")"
         case .setFloodScope(let key): return key.map { "set_flood_scope  key=\($0.hexString)" } ?? "set_flood_scope  none"
         case .setPathHashMode(let mode): return "set_path_hash_mode  \(mode + 1) byte\(mode == 0 ? "" : "s")"

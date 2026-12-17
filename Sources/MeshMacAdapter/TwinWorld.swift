@@ -245,6 +245,7 @@ extension TwinWorld {
         case .transmitPower(let dBm): .transmitPower(dBm: dBm)
         case .autoAddAll: .autoAddAll
         case .autoAdd(let types, let hops): .autoAdd(types: types, upToHops: hops)
+        case .replaceOldestWhenFull(let on): .replaceOldestWhenFull(on)
         case .pathHashSize(let bytes): .pathHashSize(bytes: bytes)
         case .defaultRegion(let name): .defaultRegion(name)
         }

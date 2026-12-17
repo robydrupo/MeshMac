@@ -92,6 +92,8 @@ public struct SettingsSetup: Sendable, Equatable {
     public var maxChannels: Int?
     /// Default region (flood scope) name; nil = none.
     public var region: String?
+    /// `replace-oldest=yes`: auto-add replaces the oldest contact when the list is full (default no).
+    public var replaceOldest: Bool?
     public init(airtimeFactor: Double? = nil, shareLocation: Bool? = nil, maxContacts: Int? = nil, region: String? = nil) {
         self.region = region
         self.airtimeFactor = airtimeFactor
@@ -107,6 +109,8 @@ public enum SettingChange: Sendable, Equatable {
     case autoAddAll
     /// Types among companions, repeaters, rooms, sensors.
     case autoAdd(types: [String], upToHops: Int)
+    /// `when full replace the oldest` (true) / `when full stop adding` (false).
+    case replaceOldestWhenFull(Bool)
     case pathHashSize(bytes: Int)
     /// nil = none (clear).
     case defaultRegion(String?)
@@ -352,6 +356,10 @@ public enum RadioEvent: Sendable, Equatable {
     case deliveryAck(String, attempt: Int? = nil)
     /// `path learned <name> path=<n>`: the radio found a route to that contact.
     case pathLearned(name: String, path: Int)
+    /// `replaces contact <name>`: the list was full and the radio replaced that contact with a new node.
+    case replacesContact(String)
+    /// `reports the contact list is full`: the radio could not add a new node.
+    case reportsContactsFull
     /// `hears packet snr=<x>`: a packet between other nodes, not addressed to us.
     /// `toMe`: addressed to my radio.
     case hearsPacket(snr: Double, toMe: Bool = false)

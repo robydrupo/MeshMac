@@ -21,6 +21,8 @@ extension MeshStore {
         case autoAddAll
         /// Types: companions, repeaters, rooms, sensors; nil hops = no limit.
         case autoAdd(types: [String], upToHops: Int?)
+        /// When the contact list is full: replace the oldest non-favourite (true) or stop adding (false).
+        case replaceOldestWhenFull(Bool)
         case pathHashSize(bytes: Int)
         /// nil = none.
         case defaultRegion(String?)
@@ -83,11 +85,19 @@ extension MeshStore {
         case .autoAdd(let types, let hops):
             // Bits: 1 companions, 2 repeaters, 3 rooms, 4 sensors (MyMesh.cpp:147-151); max hops N = up to N-1 hops.
             let bits: [String: UInt8] = ["companions": 1 << 1, "repeaters": 1 << 2, "rooms": 1 << 3, "sensors": 1 << 4]
-            let config = types.compactMap { bits[$0] }.reduce(0, |)
+            // Bit 0 (replace the oldest when full) is a separate choice: keep what the radio has.
+            let config = types.compactMap { bits[$0] }.reduce(0, |) | ((store.settingsReport?.autoAddConfig ?? 0) & 1)
             try await store.client.applySetting(.setOtherParams(
                 manualAdd: 1, telemetry: d.telemetryModes, advertLocationPolicy: location, multiAcks: d.multiAcks))
             try await store.client.applySetting(.setAutoAddConfig(config: config, maxHops: hops.map { UInt8(min($0 + 1, 64)) } ?? 0))
             store.applySelfInfo(try await store.client.readSelfInfo())
+            let autoAdd = try await store.client.readAutoAdd()
+            store.settingsReport?.autoAddConfig = autoAdd.config
+            store.settingsReport?.autoAddMaxHops = autoAdd.maxHops
+        case .replaceOldestWhenFull(let on):
+            // Bit 0 of autoadd_config (MyMesh.cpp:145-147, 335-337); types and max hops stay as read.
+            let config = ((store.settingsReport?.autoAddConfig ?? 0) & ~1) | (on ? 1 : 0)
+            try await store.client.applySetting(.setAutoAddConfig(config: config, maxHops: store.settingsReport?.autoAddMaxHops ?? 0))
             let autoAdd = try await store.client.readAutoAdd()
             store.settingsReport?.autoAddConfig = autoAdd.config
             store.settingsReport?.autoAddMaxHops = autoAdd.maxHops
@@ -102,6 +112,9 @@ extension MeshStore {
         }
     }
 
+    /// Whether the radio replaces the oldest non-favourite contact when its list is full (autoadd_config bit 0).
+    public var replacesOldest: Bool { (settingsReport?.autoAddConfig ?? 0) & 1 == 1 }
+
     /// What the connected radio's firmware supports.
     public var capabilities: Capabilities { device?.capabilities ?? Capabilities(protocolVersion: Capabilities.minimum) }
 
@@ -109,7 +122,7 @@ extension MeshStore {
     private func feature(of change: Change) -> Capabilities.Feature? {
         switch change {
         case .locationSharing, .autoAddAll: .locationAndAutoAddMode
-        case .autoAdd: .discoveryAndStats
+        case .autoAdd, .replaceOldestWhenFull: .discoveryAndStats
         case .pathHashSize: .pathHashSize
         case .defaultRegion: .defaultRegion
         case .airtimeLimit, .transmitPower: nil
@@ -159,11 +172,12 @@ extension MeshStore {
             } else if manual {
                 value = "manual"
             }
+            if replacesOldest { value += ", replace the oldest when full" }
             lines.append(("auto-add contacts", value, ""))
         }
         if let max = d.maxContacts, max > 0 {
-            let full = Double(contacts.count) >= Double(max) * 0.9
-            lines.append(("contacts", "\(contacts.count) of \(max)", full ? "suggest auto-adding only nearby nodes: the list is full" : ""))
+            let full = Double(contacts.count) >= Double(max) * 0.9 && !replacesOldest
+            lines.append(("contacts", "\(contacts.count) of \(max)", full ? "suggest replacing the oldest when full: the list is full" : ""))
         }
         if let share = d.shareLocation {
             lines.append(("location sharing", share ? "on" : "off", share ? "note: your adverts include your position" : "ok"))

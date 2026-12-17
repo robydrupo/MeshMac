@@ -58,6 +58,17 @@ struct SidebarView: View {
                 Section("Contacts") {
                     // Filters as the first rows (not in the header), so the collapse arrow sits next to "Contacts"
                     // and collapsing hides them too.
+                    if store.contactsFull {
+                        // The radio's CONTACTS_FULL: new nodes are heard but not kept.
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label("Contact list full: new nodes are not being added", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                            SettingsLink { Text("Replace the oldest when full…") }
+                                .buttonStyle(.link)
+                        }
+                        .font(.caption)
+                        .selectionDisabled()
+                    }
                     VStack(alignment: .leading, spacing: 6) {
                         TextField("Filter by name", text: $contactFilter)
                             .textFieldStyle(.roundedBorder)

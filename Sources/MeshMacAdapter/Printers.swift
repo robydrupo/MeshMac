@@ -6,7 +6,7 @@ import MeshStore
 @MainActor
 public enum Printers {
     public static func status(_ store: MeshStore) -> [String] {
-        [store.connection.text]
+        [store.connection.text] + (store.contactsFull ? ["Contact list full: new nodes are not being added"] : [])
     }
 
     /// One Bluetooth name per radio found while scanning, sorted.

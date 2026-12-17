@@ -23,6 +23,8 @@ public final class MeshStore {
     public private(set) var devices: [String] = []
     public internal(set) var device: DeviceInfo?
     public internal(set) var contacts: [Contact] = []
+    /// The radio said its contact list is full and a new node was not added (PUSH 0x90); cleared when it adds one.
+    public internal(set) var contactsFull = false
     /// Channel slots in use, in slot order.
     public internal(set) var channels: [ChannelSlot] = []
     public internal(set) var chats: [ChatID: [ChatMessage]] = [:]
@@ -443,6 +445,7 @@ public final class MeshStore {
                 Diagnostics.app.notice("contacts: \(self.contactsSync.rawValue, privacy: .public), \(radio.contacts.count, privacy: .public) changed")
             } else {
                 contacts = radio.contacts.map(Contact.init)
+                contactsFull = false
                 contactsLastModified = radio.contactsLastModified
                 contactsSync = .all
             }
@@ -599,7 +602,14 @@ public final class MeshStore {
     private func handle(_ push: Push) {
         switch push {
         case .newAdvert(let frame):
+            // A full list sends this, then CONTACTS_FULL (BaseChatMesh.cpp:176-182): the flag is set again right after.
+            contactsFull = false
             upsert(frame)
+        case .contactDeleted(let key):
+            // The list was full and the radio replaced this contact with a new node (MyMesh.cpp:343-350).
+            contacts.removeAll { $0.publicKey == key }
+        case .contactsFull:
+            contactsFull = true
         case .advert(let key):
             // The radio refreshed the contact's lastmod (BaseChatMesh.cpp:198); same clock, no round trip.
             if let index = contacts.firstIndex(where: { $0.publicKey == key }) { contacts[index].lastHeard = radioNow }

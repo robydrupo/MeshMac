@@ -349,6 +349,11 @@ public enum FrameCodec {
             case .pathUpdated(let key):
                 w.u8(0x81)
                 w.padded(key, publicKeySize)
+            case .contactDeleted(let key):
+                w.u8(0x8F)
+                w.padded(key, publicKeySize)
+            case .contactsFull:
+                w.u8(0x90)
             case .sendConfirmed(let ack, let trip):
                 w.u8(0x82)
                 w.u32(ack)
@@ -499,6 +504,12 @@ public enum FrameCodec {
             try exactly([1 + publicKeySize], data)
             let key = try r.data(publicKeySize)
             return .push(code == 0x80 ? .advert(publicKey: key) : .pathUpdated(publicKey: key))
+        case 0x8F:
+            try exactly([1 + publicKeySize], data)
+            return .push(.contactDeleted(publicKey: try r.data(publicKeySize)))
+        case 0x90:
+            try exactly([1], data)
+            return .push(.contactsFull)
         case 0x82:
             try exactly([9], data)
             return .push(.sendConfirmed(ack: try r.u32(), roundTripMilliseconds: try r.u32()))

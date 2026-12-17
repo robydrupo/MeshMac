@@ -148,6 +148,20 @@ private struct SettingsTabs: View {
                 }
                 }
             }
+            Section("When the list is full") {
+                if !store.capabilities.supports(.discoveryAndStats) {
+                    NeedsFirmware(feature: .discoveryAndStats)
+                } else {
+                    Picker("When full", selection: $form.replaceOldest) {
+                        Text("Replace the contact heard from longest ago").tag(true)
+                        Text("Stop adding new nodes").tag(false)
+                    }
+                    .pickerStyle(.radioGroup)
+                    .labelsHidden()
+                    Text("The radio never removes contacts just because they went quiet. With replace on, a node advertising now takes the place of the one heard from longest ago.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
         .formStyle(.grouped)
     }
@@ -244,6 +258,7 @@ private struct SettingsForm: Equatable {
     var nearbyOnly = false
     var types: Set<String> = ["companions", "repeaters"]
     var hops = 2
+    var replaceOldest = false
     var hashSize = 1
     var region = ""
 
@@ -266,6 +281,7 @@ private struct SettingsForm: Equatable {
                 if !set.isEmpty { types = set }
             }
             if let maxHops = s.autoAddMaxHops, maxHops > 0 { hops = Int(maxHops) - 1 }
+            replaceOldest = (s.autoAddConfig ?? 0) & 1 == 1
             region = s.defaultScope.map(RegionScope.normalize) ?? ""
         }
     }
@@ -279,6 +295,10 @@ private struct SettingsForm: Equatable {
             list.append(nearbyOnly
                 ? (.autoAdd(types: types.sorted(), upToHops: hops), "Auto-add: \(types.sorted().joined(separator: ", ")), up to \(hops) hops")
                 : (.autoAddAll, "Auto-add: all nodes heard"))
+        }
+        if replaceOldest != old.replaceOldest {
+            list.append((.replaceOldestWhenFull(replaceOldest),
+                         "When the contact list is full: \(replaceOldest ? "replace the oldest" : "stop adding")"))
         }
         if hashSize != old.hashSize { list.append((.pathHashSize(bytes: hashSize), "Path hash size: \(hashSize) byte\(hashSize == 1 ? "" : "s")")) }
         let newRegion = RegionScope.normalize(region)

@@ -371,6 +371,10 @@ public enum Push: Sendable, Equatable {
     case advert(publicKey: Data)
     /// 0x81 + 32-byte public key (MyMesh.cpp:409-412).
     case pathUpdated(publicKey: Data)
+    /// 0x8F + 32-byte public key: the list was full and the radio replaced this contact (MyMesh.cpp:343-350).
+    case contactDeleted(publicKey: Data)
+    /// 0x90, no payload: the list is full and the new node was not added (MyMesh.cpp:352-357).
+    case contactsFull
     /// 0x82 + 4-byte ack + 4-byte round trip ms (MyMesh.cpp:426-430). The spec page shows a
     /// 6-byte "PACKET_ACK" instead; the firmware on the radio sends this layout.
     case sendConfirmed(ack: UInt32, roundTripMilliseconds: UInt32)
@@ -504,6 +508,8 @@ public enum RadioFrame: Sendable, Equatable {
             switch p {
             case .advert: "ADVERT (0x80)"
             case .pathUpdated: "PATH_UPDATED (0x81)"
+            case .contactDeleted: "CONTACT_DELETED (0x8f)"
+            case .contactsFull: "CONTACTS_FULL (0x90)"
             case .sendConfirmed: "SEND_CONFIRMED (0x82)"
             case .messageWaiting: "MSG_WAITING (0x83)"
             case .rxLog: "LOG_RX_DATA (0x88)"
