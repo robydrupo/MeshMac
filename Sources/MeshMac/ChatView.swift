@@ -264,6 +264,9 @@ struct MessageRow: View {
                             .buttonStyle(.plain)
                             .help("Show every copy heard and its path on a map")
                             .popover(isPresented: $showPath) { MessageCopiesPanel(store: store, message: message) }
+                        } else if message.details?.hops == nil {
+                            Text(details)
+                                .help("It came through repeaters, over the route the sender saved for you. Each repeater removes itself as it passes the message on, so the number of hops and the path can't be known.")
                         } else {
                             Text(details)
                         }

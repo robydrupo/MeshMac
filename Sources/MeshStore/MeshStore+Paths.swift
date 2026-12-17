@@ -115,12 +115,12 @@ extension MeshStore {
         return PathView(sender: sender, senderPosition: senderPosition, hops: hops, myPosition: me)
     }
 
-    /// `via <repeater> · <n> hop(s) · SNR <x>`, `direct from sender · SNR <x>` or `direct route · SNR <x>`.
+    /// `via <repeater> · <n> hop(s) · SNR <x>`, `direct from sender · SNR <x>` or `saved route · SNR <x>`.
     public func detailsText(of message: ChatMessage) -> String? {
         guard let details = message.details else { return nil }
         var parts: [String] = []
         switch details.hops {
-        case nil: parts.append("direct route")
+        case nil: parts.append("saved route")
         case 0: parts.append("direct from sender")
         case let hops?:
             if let hop = details.lastHop { parts.append("via \(relayLabel(hop))") }
