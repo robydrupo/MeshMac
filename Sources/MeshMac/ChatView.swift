@@ -26,6 +26,7 @@ struct ChatView: View {
                         }
                         // On screen = I am at the newest messages: what arrives is seen, and followed.
                         Color.clear.frame(height: 1)
+                            .id(Self.end)
                             .onAppear { store.setAtLatest(true, in: chat) }
                             .onDisappear { store.setAtLatest(false, in: chat) }
                     }
@@ -47,6 +48,10 @@ struct ChatView: View {
                 .onChange(of: messages.count) { _, _ in
                     let mine = if case .outgoing = messages.last?.direction { true } else { false }
                     if mine || store.unread[chat] == nil { scrollToEnd(proxy, animated: true) }
+                }
+                // The last message grows (its status line, reactions, a repeat heard): stay at the bottom if I was there.
+                .onChange(of: messages.last) { old, new in
+                    if old?.id == new?.id, store.atLatest { scrollToEnd(proxy, animated: false) }
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if store.openChat == chat, !store.atLatest {
@@ -172,12 +177,15 @@ struct ChatView: View {
 
     private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool) {
         guard !messages.isEmpty else { return }
-        let last = messages.count - 1
+        // To the bottom marker, below the last row's padding, so it is on screen and "at the latest" holds.
         // After layout, so the lazy stack knows the last row.
         DispatchQueue.main.async {
-            if animated { withAnimation { proxy.scrollTo(last, anchor: .bottom) } } else { proxy.scrollTo(last, anchor: .bottom) }
+            if animated { withAnimation { proxy.scrollTo(Self.end, anchor: .bottom) } } else { proxy.scrollTo(Self.end, anchor: .bottom) }
         }
     }
+
+    /// The id of the 1-point marker under the last message.
+    private static let end = "end"
 
     private var draft: Binding<String> {
         Binding(get: { store.drafts[chat] ?? "" }, set: { store.setDraft($0, for: chat) })
