@@ -1,0 +1,73 @@
+# Direct Messages: the sidebar lists the people I'm talking to, as Slack and Teams do, newest conversation first;
+# Contacts stays the directory of every node. A contact is listed once a direct message was received from it or
+# sent to it (this session or kept in the history), or while its chat is open. Closing a conversation hides it
+# until its next message; the history stays (deleting it is a separate action). Closed conversations are
+# remembered in memory only: after a restart, conversations kept in the history are listed again.
+
+SCENARIO A direct message lists its sender under Direct Messages
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+  contact Sara type=companion path=1
+GIVEN app connected
+WHEN radio message from=Giulia "ciao"
+THEN direct messages
+  Giulia  1 unread
+
+SCENARIO The newest conversation comes first
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+  contact Sara type=companion path=1
+GIVEN app connected
+WHEN radio message from=Giulia "ciao"
+WHEN time passes 1 min
+WHEN radio message from=Sara "ci sei?"
+THEN direct messages
+  Sara  1 unread
+  Giulia  1 unread
+WHEN user opens chat Giulia
+WHEN time passes 1 min
+WHEN user sends "eccomi"
+THEN direct messages
+  Giulia
+  Sara  1 unread
+
+SCENARIO A new conversation is listed while its chat is open
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+GIVEN app connected
+WHEN user opens chat Giulia
+THEN direct messages
+  Giulia
+WHEN user opens chat public channel
+THEN direct messages
+
+SCENARIO Closing a conversation hides it until the next message
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+GIVEN app connected
+WHEN radio message from=Giulia "ciao"
+WHEN user opens chat Giulia
+WHEN user opens chat public channel
+WHEN user closes conversation Giulia
+THEN direct messages
+THEN chat Giulia
+  < Giulia: ciao
+WHEN radio message from=Giulia "ci sei?"
+THEN direct messages
+  Giulia  1 unread
+
+SCENARIO Conversations kept in the history are listed after a restart
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+GIVEN app connected
+WHEN radio message from=Giulia "ciao"
+WHEN user opens chat Giulia
+WHEN user sends "ciao a te"
+WHEN user restarts the app
+THEN direct messages
+  Giulia

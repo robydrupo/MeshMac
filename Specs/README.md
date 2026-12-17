@@ -91,6 +91,7 @@ THEN <projection>                  # expected text, compared line by line
 | `opens spot finder` / `closes spot finder` | — (live readings every 3 s while open) |
 | `restarts the app` | — (the app reloads its stored history and reconnects to the last radio) |
 | `keeps history of` | `channel <name>` or `public channel` (mark a channel "keep history") |
+| `closes conversation` | `<contact>` (hides it from Direct Messages until its next message; the history stays) |
 | `deletes history of` | `<contact>`, `public channel` or `channel <name>` |
 | `opens link` | `"<meshcore:// link>"` (clicked in a message or opened from another app: the app shows what it would add, nothing is written) |
 | `accepts the link` | — (adds what the open link offers) |
@@ -137,6 +138,7 @@ THEN <projection>                  # expected text, compared line by line
 | `last heard` | `<name>  <age>` per contact (sorted by name): when the radio last heard it (advert, message or route). Editing a contact from a phone app also refreshes it. |
 | `message details <contact>` / `public channel` / `channel <name>` | one line per incoming message: `<sender>: <text>  <details>`, details = `via <repeater> · <n> hop(s) · SNR <x>` (repeater named as in `chat`; `via` only for channel messages whose packet was heard), `direct from sender · SNR <x>` (0 hops) or `saved route · SNR <x>` (it came over a route saved by the sender: hops unknown) |
 | `unread` | `<chat>  <count>` for each chat with unread incoming messages (`public channel`, `channel <name>` in slot order, then contacts by name); empty = nothing unread |
+| `direct messages` | the sidebar's Direct Messages, newest conversation first: `<contact>`, then `  <n> unread` when it has unread messages |
 | `new messages <contact>` / `public channel` / `channel <name>` | where that open chat's "new messages" mark is: `first  <chat line of the first unread message>` and `<n> new`; empty when there is no mark (nothing was unread when I opened it, or I left it since) |
 | `direct repeaters` | `<repeater>  <n> packet(s)  SNR <avg>`: repeaters heard directly in the last 60 min (last ID of flood packets, zero-hop repeater adverts), by packets descending; unknown ones as `unknown repeater (ID <hex>)` |
 | `farthest` | `<name>  <n> hop(s)  [<km> km]  <advert\|message>`: nodes heard since connecting, each at its fewest hops, top 5 by hops; km only when both positions are known |
