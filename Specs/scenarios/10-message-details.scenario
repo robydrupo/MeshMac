@@ -4,7 +4,9 @@
 # For channel messages the app also finds the packet heard just before (same encrypted bytes: it re-encrypts
 # the message the radio delivered, it never decrypts anything new): the last ID on its path is the repeater
 # I heard it from (each repeater appends its ID, Mesh.cpp:348-349). Direct messages use a key the app does
-# not have, so they show hops and SNR only. Memory only; nothing is transmitted.
+# not have: a flooded one is matched to the packet heard just before it by its header (one byte of my key as
+# destination, one of the sender's as source, Mesh.cpp:488-510) and its hop count; if two packets match, it shows
+# hops and SNR only. Memory only; nothing is transmitted.
 
 SCENARIO A channel message shows the repeater it came through
 GIVEN radio
@@ -60,3 +62,14 @@ GIVEN app connected
 WHEN radio message from=Giulia "ciao" route=direct snr=5.0
 THEN message details Giulia
   Giulia: ciao  saved route · SNR 5.0
+
+SCENARIO A flooded direct message shows the repeater it came through
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+  contact Giulia type=companion path=2
+GIVEN app connected
+WHEN radio message from=Giulia "ciao" via=Colle,Rocca snr=5.0
+THEN message details Giulia
+  Giulia: ciao  via Rocca · 2 hops · SNR 5.0

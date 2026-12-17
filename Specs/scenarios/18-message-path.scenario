@@ -3,7 +3,8 @@
 # is the repeater nearest the sender and the last the one I heard. IDs are matched to my contacts (repeaters and
 # room servers): unknown ones show as ?<hex>, shared ones as "A or B?". Positions come from my contacts.
 # For the map, a shared ID is placed at the candidate closest to the previous hop with a known position
-# (marked "?"). Direct messages cannot be matched to their packet (encrypted), so they have no path here.
+# (marked "?"). A flooded direct message is matched to its packet by header and hop count (see
+# 10-message-details); one over a saved route has no path (each repeater removed its ID, Mesh.cpp:334-342).
 # Lines: "from <sender>", "<n>  <label>  [map: <choice>?]  [<lat>, <lon>]", "me  [<lat>, <lon>]". Memory only.
 
 SCENARIO The full path is listed in order
@@ -68,6 +69,20 @@ GIVEN app connected
 WHEN radio advert Sole type=companion path=2 via=Colle,Rocca
 THEN path of packet 1
   from Sole
+  1  Colle
+  2  Rocca
+  me
+
+SCENARIO A flooded direct message has a path
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Rocca type=repeater path=0
+  contact Colle type=repeater path=1
+  contact Giulia type=companion path=2
+GIVEN app connected
+WHEN radio message from=Giulia "ciao" via=Colle,Rocca
+THEN path of last message Giulia
+  from Giulia
   1  Colle
   2  Rocca
   me

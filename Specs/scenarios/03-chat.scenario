@@ -60,6 +60,72 @@ WHEN radio delivery ack hello
 THEN chat Giulia
   > hello  [delivered]
 
+# Rule: the user may resend a direct message that is not delivered. A resend is the same message (same text and
+# timestamp) with the next attempt number (BaseChatMesh.cpp:463-483): it is a new packet with its own delivery ack,
+# and an ack for any attempt means delivered. The receiving radio passes every attempt that arrives to its app
+# (BaseChatMesh.cpp:229-265), so a copy with the same sender, timestamp and text is shown once.
+
+SCENARIO Resending an unconfirmed message sends the same message as a new attempt
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=1
+  send timeout=10s
+GIVEN app connected
+WHEN user opens chat Giulia
+WHEN user sends "hello"
+WHEN time passes 11 s
+WHEN user resends "hello"
+THEN radio receives
+  send_text  to=Giulia  "hello"  attempt=1  same timestamp
+THEN chat Giulia
+  > hello  [sent, attempt 2]
+WHEN radio delivery ack hello
+THEN chat Giulia
+  > hello  [delivered]
+
+SCENARIO A resent message not confirmed either
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=1
+  send timeout=10s
+GIVEN app connected
+WHEN user opens chat Giulia
+WHEN user sends "hello"
+WHEN time passes 11 s
+WHEN user resends "hello"
+WHEN time passes 11 s
+THEN chat Giulia
+  > hello  [sent, attempt 2, not confirmed]
+
+SCENARIO An ack for the first attempt still counts after a resend
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=1
+  send timeout=10s
+GIVEN app connected
+WHEN user opens chat Giulia
+WHEN user sends "hello"
+WHEN time passes 11 s
+WHEN user resends "hello"
+WHEN radio delivery ack for attempt 1 hello
+THEN chat Giulia
+  > hello  [delivered]
+
+SCENARIO A second copy of a direct message is shown once
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=1
+GIVEN app connected
+WHEN radio message from=Giulia "hi"
+WHEN radio message from=Giulia "hi"
+THEN chat Giulia
+  < Giulia: hi
+WHEN time passes 1 min
+WHEN radio message from=Giulia "hi"
+THEN chat Giulia
+  < Giulia: hi
+  < Giulia: hi
+
 SCENARIO Receive a direct message
 GIVEN radio
   device name=MeshCore-Base key=a1b2c3
