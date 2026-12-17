@@ -93,6 +93,8 @@ public final class MeshStore {
     var nearestHops: [String: (hops: Int, kind: FarNode.Kind, key: Data?)] = [:]
     /// Group text packets heard recently (payload, path, ID size), to find how a channel message reached me.
     @ObservationIgnored var recentGroupTexts: [(payload: Data, path: Data, hashSize: Int)] = []
+    /// Flooded direct messages heard lately (header bytes, path, when): to find a direct message's path. Memory only.
+    @ObservationIgnored var recentDirectTexts: [(dest: UInt8, src: UInt8, path: [Data], at: Date)] = []
     /// Every copy heard of the recent channel packets, by payload (oldest payload first in `copyOrder`).
     var groupTextCopies: [Data: [MessageCopy]] = [:]
     @ObservationIgnored var copyOrder: [Data] = []
@@ -563,6 +565,7 @@ public final class MeshStore {
             matchEcho(raw)
             matchAdvertEcho(raw)
             rememberGroupText(raw, snr: snr)
+            rememberDirectText(raw)
             logEnvironment(raw, snr: snr)
             rememberPacket(raw, snr: snr)
             overheardTrace(raw)

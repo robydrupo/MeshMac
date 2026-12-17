@@ -31,6 +31,29 @@ extension MeshStore {
         groupTextCopies[packet.payload, default: []].append(MessageCopy(path: ids, snr: snr))
     }
 
+    /// A flooded direct message (payload: dest hash, src hash, MAC, ciphertext; Mesh.cpp:488-510).
+    func rememberDirectText(_ raw: Data) {
+        guard let packet = try? FrameCodec.decodePacket(raw), packet.payloadType == 0x02, packet.payload.count >= 2,
+              packet.routeType == .flood || packet.routeType == .transportFlood
+        else { return }
+        let size = packet.pathLength.hashSize
+        let ids = stride(from: 0, to: packet.path.count, by: size).map { Data(packet.path.dropFirst($0).prefix(size)) }
+        let payload = Array(packet.payload)
+        recentDirectTexts.append((payload[0], payload[1], ids, now()))
+        if recentDirectTexts.count > 16 { recentDirectTexts.removeFirst(recentDirectTexts.count - 16) }
+    }
+
+    /// For a flooded direct message: the path of the packet heard just before it, matched by header (to me, from the
+    /// sender) and hop count; the content is encrypted with a key the app does not have. None if two paths match.
+    func path(ofDirectFrom senderKey: Data?, hops: Int) -> [Data] {
+        guard hops > 0, let me = device?.publicKey.first, let from = senderKey?.first else { return [] }
+        let recent = now().addingTimeInterval(-60)
+        let paths = recentDirectTexts.filter { $0.dest == me && $0.src == from && $0.path.count == hops && $0.at >= recent }
+            .map(\.path)
+        guard let path = paths.first, paths.allSatisfy({ $0 == path }) else { return [] }
+        return path
+    }
+
     /// Every copy heard of a channel message, grouped by the repeater my radio heard directly, in the order
     /// first heard. Empty when its packet was not heard (e.g. too long for the radio to pass on to the app).
     public func copyGroups(of message: ChatMessage) -> [MessageCopyGroup] {
@@ -115,7 +138,7 @@ extension MeshStore {
         return PathView(sender: sender, senderPosition: senderPosition, hops: hops, myPosition: me)
     }
 
-    /// `via <repeater> · <n> hop(s) · SNR <x>`, `direct from sender · SNR <x>` or `saved route · SNR <x>`.
+    /// `via <repeater> · <n> hop(s) · SNR <x>` (when the packet was heard), `direct from sender · SNR <x>` or `saved route · SNR <x>`.
     public func detailsText(of message: ChatMessage) -> String? {
         guard let details = message.details else { return nil }
         var parts: [String] = []

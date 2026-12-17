@@ -319,7 +319,9 @@ extension MeshStore {
             }
             let sender = contacts.first { $0.publicKey.prefix(6) == m.senderPrefix }?.name
                 ?? m.senderPrefix.hexString
-            let details = MessageDetails(hops: m.pathLength.isUnknown ? nil : m.pathLength.hops, snr: m.snr)
+            let hops = m.pathLength.isUnknown ? nil : m.pathLength.hops
+            let senderKey = contacts.first { $0.publicKey.prefix(6) == m.senderPrefix }?.publicKey
+            let details = MessageDetails(hops: hops, snr: m.snr, path: hops.map { path(ofDirectFrom: senderKey, hops: $0) } ?? [])
             if let hops = details.hops { noteHops("name:" + sender, hops: hops, kind: .message, key: nil) }
             var message = ChatMessage(direction: .incoming(sender: sender), text: m.text, details: details)
             message.sentAt = Date(timeIntervalSince1970: TimeInterval(m.timestamp))
