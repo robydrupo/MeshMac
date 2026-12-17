@@ -6,7 +6,7 @@ import SpecKit
 @MainActor
 public final class TwinWorld: SpecWorld {
     public let tracker = WorkTracker()
-    public let clock = TestClock(seconds: RadioTwin.now)
+    public let clock: TestClock
     public let twin: RadioTwin
     public private(set) var transport: MockTransport
     public private(set) var client: MeshCoreClient
@@ -19,8 +19,10 @@ public final class TwinWorld: SpecWorld {
     /// First frame log id of the current `WHEN` (the `frame log` projection starts there).
     private var frameLogMark = 0
 
-    public init() {
-        let clock = self.clock
+    /// `startingAt`: the clock's start (demo mode starts it at the real time).
+    public init(startingAt seconds: UInt32 = RadioTwin.now) {
+        let clock = TestClock(seconds: seconds)
+        self.clock = clock
         twin = RadioTwin(clock: clock)
         transport = MockTransport(twin: twin, tracker: tracker)
         client = MeshCoreClient(transport: transport, tracker: tracker, replyTimeout: Self.replyTimeout, clock: { clock.seconds })

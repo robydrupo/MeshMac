@@ -73,7 +73,7 @@ public final class RadioTwin: @unchecked Sendable {
     private var discoveryTag: UInt32?
 
     /// Fixed time for fictional timestamps (2026-01-01T00:00:00Z).
-    static let now: UInt32 = 1_767_225_600
+    public static let now: UInt32 = 1_767_225_600
 
     public init(clock: TestClock) { self.clock = clock }
 

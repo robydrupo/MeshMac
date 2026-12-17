@@ -30,6 +30,7 @@ flowchart TB
     end
 
     UI --> Store
+    UI -. "demo mode" .-> Adapter
     Store --> Kit
     CLI --> Kit
     Adapter --> Store
@@ -46,7 +47,7 @@ flowchart TB
 | `MeshMacAdapter` | The only bridge from scenarios to the app: `TwinWorld`, printers, `RadioTwin`, `MockTransport` | SpecKit, MeshStore |
 | `AcceptanceTests` | One generated test per scenario (build plugin `AcceptanceTestsGenerator`) | MeshMacAdapter |
 | `meshcore-cli-swift` | Read-only tool: `scan`, `info`, `check`, `channels`, `verify` (verdicts only) | MeshCoreKit |
-| `MeshMac` | SwiftUI UI only, no protocol logic: chats, Signal window, Settings (⌘,), Packets and frames, node details | MeshStore |
+| `MeshMac` | SwiftUI UI only, no protocol logic: chats, Signal window, Settings (⌘,), Packets and frames, node details. Demo mode (`--demo`) runs it on `TwinWorld` with a scripted fictional mesh | MeshStore; MeshMacAdapter and SpecKit for demo mode only |
 | `MeshStoreTests` | Unit tests: history encryption, chat presentation, contact filters | MeshStore |
 
 `scripts/make-app.sh` turns the `MeshMac` executable into a signed, sandboxed `MeshMac.app`

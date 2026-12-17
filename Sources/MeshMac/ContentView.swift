@@ -5,7 +5,7 @@ import SwiftUI
 struct ContentView: View {
     let store: MeshStore
     @State private var selection: ChatID? = .publicChannel
-    @AppStorage("lastDevice") private var lastDevice = ""
+    @AppStorage("lastDevice", store: Demo.defaults) private var lastDevice = ""
     @State private var showFrameLog = false
     @State private var inspectorTab = 0
     @Environment(\.openWindow) private var openWindow
@@ -126,6 +126,14 @@ struct ContentView: View {
         }
         .onChange(of: store.totalUnread) { _, total in
             NSApp.dockTile.badgeLabel = total > 0 ? String(total) : nil
+        }
+        // Demo screenshots (`--demo --screenshots`): the capture run switches screens through here.
+        .onReceive(Demo.commands.publisher(for: Demo.commandName)) { note in
+            switch note.userInfo?["command"] as? Demo.Command {
+            case .open(let id)?: openWindow(id: id)
+            case .select(let chat)?: selection = chat
+            case nil: break
+            }
         }
     }
 }

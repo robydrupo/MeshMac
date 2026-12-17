@@ -20,7 +20,8 @@ let package = Package(
         // SwiftUI app (development build: SwiftPM executable, Info.plist embedded for Bluetooth, no sandbox).
         .executableTarget(
             name: "MeshMac",
-            dependencies: ["MeshStore", "MeshCoreKit"],
+            // MeshMacAdapter: the radio twin, for demo mode (`--demo`, fictional mesh, nothing transmitted).
+            dependencies: ["MeshStore", "MeshCoreKit", "MeshMacAdapter", "SpecKit"],
             exclude: ["Info.plist"],
             linkerSettings: [.unsafeFlags([
                 "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",

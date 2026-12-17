@@ -2,6 +2,9 @@
 
 Short answers to "how do I…?". Each section stands on its own: jump to what you need.
 
+**No radio yet?** Start MeshMac with `--demo` (e.g. `open -n /Applications/MeshMac.app --args --demo`): an
+invented mesh to click around in. Nothing is sent or saved.
+
 ---
 
 ## 1. Get started

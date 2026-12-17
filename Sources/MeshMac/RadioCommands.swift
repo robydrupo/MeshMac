@@ -31,7 +31,7 @@ enum RadioActions {
 struct RadioCommands: Commands {
     let store: MeshStore
     @Environment(\.openWindow) private var openWindow
-    @AppStorage("lastDevice") private var lastDevice = ""
+    @AppStorage("lastDevice", store: Demo.defaults) private var lastDevice = ""
 
     var body: some Commands {
         CommandGroup(after: .newItem) {

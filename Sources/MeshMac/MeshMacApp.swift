@@ -8,12 +8,13 @@ import SwiftUI
 @main
 struct MeshMacApp: App {
     // Chat history: encrypted file, key in the Keychain (CLAUDE.md privacy exception).
-    @State private var store = MeshStore(
+    // Demo mode (`--demo`): the radio twin with a fictional mesh, no Bluetooth, nothing on disk.
+    @State private var store = Demo.isOn ? Demo.world.store : MeshStore(
         client: MeshCoreClient(transport: BLETransport()),
         history: EncryptedFileHistoryStorage(url: EncryptedFileHistoryStorage.defaultURL()))
 
     var body: some Scene {
-        WindowGroup("MeshMac") {
+        WindowGroup(Demo.isOn ? "MeshMac — Demo" : "MeshMac") {
             ContentView(store: store)
                 .frame(minWidth: 820, minHeight: 520)
                 // meshcore:// links opened from other apps (Safari, Messages…).
@@ -22,6 +23,7 @@ struct MeshMacApp: App {
                     // Without an app bundle, macOS starts us as a background process.
                     NSApplication.shared.setActivationPolicy(.regular)
                     NSApplication.shared.activate()
+                    Demo.start()
                 }
         }
         .commands { RadioCommands(store: store) }
