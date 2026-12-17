@@ -207,6 +207,12 @@ private struct Parser {
             current!.radio!.dropsLinkAfterNextMessage = true
         case "drops" where text == "drops the link during the next message":
             current!.radio!.dropsLinkDuringNextMessage = true
+        case "send" where text.hasPrefix("send timeout="):
+            let value = text.dropFirst("send timeout=".count)
+            guard value.hasSuffix("s"), let seconds = Int(value.dropLast()), seconds > 0 else {
+                throw error(line, "expected send timeout=<n>s: \(text)")
+            }
+            current!.radio!.sendTimeoutSeconds = seconds
         case "queued" where text.hasPrefix("queued channel message "):
             let (from, body) = try fromAndText(String(text.dropFirst("queued channel message ".count)), line: line)
             current!.radio!.queuedChannelMessages.append(QueuedMessage(from: from, text: body))

@@ -289,19 +289,22 @@ struct MessageRow: View {
                     .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10))
                     .contextMenu { reactMenu("me") }
                 ReactionChips(reactions: message.reactions)
-                // "no repeat heard" appears after a minute: re-evaluate every 5 s.
+                // "no repeat heard" and "not confirmed" appear after a while: re-evaluate every 5 s.
                 TimelineView(.periodic(from: .now, by: 5)) { timeline in
                     let repeats = store.repeatStatus(of: message, at: timeline.date)
+                    let missing = store.notConfirmed(message, at: timeline.date)
                     HStack(spacing: 4) {
                         if case .repeatedBy = repeats {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                         }
                         if let time = timeText { Text(time) }
-                        Text(statusText(status, repeats))
+                        Text(missing.map(notConfirmedText) ?? statusText(status, repeats))
                     }
                     .font(.caption2)
                     .foregroundStyle(status.isFailure ? .red : .secondary)
-                    .help(repeats == .noneHeard
+                    .help(missing != nil
+                        ? "No delivery confirmation came back in time. The message may still have arrived: the confirmation can be lost on the way back, and a late one still turns this to delivered. A reply is not proof: it may be about something else."
+                        : repeats == .noneHeard
                         ? "Your radio heard no copy of this message. Repeaters may still have passed it on: their copies may just not reach you."
                         : "")
                 }
@@ -317,6 +320,10 @@ struct MessageRow: View {
 
     /// Sender colours: system colours, readable in light and dark mode.
     static let palette: [Color] = [.teal, .purple, .orange, .pink, .green, .indigo, .brown, .cyan]
+
+    private func notConfirmedText(_ missing: NotConfirmed) -> String {
+        "sent · not confirmed" + (missing.repliedAfter.map { " · \($0) replied after it" } ?? "")
+    }
 
     private func statusText(_ status: DeliveryStatus, _ repeats: RepeatStatus?) -> String {
         switch status {

@@ -44,8 +44,11 @@ when it is too long.
 - **sending** — on its way to the radio.
 - **sent** — the radio transmitted it.
 - **delivered** — (direct messages) the other radio confirmed it.
+- **not confirmed** after **sent** — (direct messages) no confirmation came back within the radio's timeout. It may
+  still have arrived: confirmations get lost too, and a late one still turns it to **delivered**. "… replied after it"
+  means the contact wrote since: a hint, not proof. MeshMac never resends by itself.
 - **repeated by …** — (channels) these repeaters passed it on.
-- **not confirmed** — Bluetooth dropped while sending: it may or may not have gone out.
+- **not confirmed: …** — Bluetooth dropped while sending: it may or may not have gone out.
 
 ---
 

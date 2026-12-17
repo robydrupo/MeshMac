@@ -245,7 +245,10 @@ public final class MeshStore {
                         return
                     }
                     let sent = try await store.client.sendText(to: contact.publicKey.prefix(6), text: text, timestamp: timestamp)
-                    store.update(id, in: chat) { $0.direction = .outgoing(.sent); $0.expectedAck = sent.ack }
+                    let deadline = store.now().addingTimeInterval(TimeInterval(sent.timeoutMilliseconds) / 1000)
+                    store.update(id, in: chat) {
+                        $0.direction = .outgoing(.sent); $0.expectedAck = sent.ack; $0.ackDeadline = deadline
+                    }
                 case .channel(let index):
                     try await store.sendInChannel(index, text: text, timestamp: timestamp)
                     store.update(id, in: chat) { $0.direction = .outgoing(.sent) }

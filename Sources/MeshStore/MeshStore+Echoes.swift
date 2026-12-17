@@ -59,6 +59,20 @@ extension MeshStore {
     }
 
     /// Who passed on one of my public messages, as of `date`; nil if it is not one of my public messages.
+    /// For my direct messages still `sent`: nil while the radio's timeout runs, else not confirmed, with the contact's
+    /// name when they wrote after it (a hint only: a reply cannot be tied to one message).
+    public func notConfirmed(_ message: ChatMessage, at date: Date) -> NotConfirmed? {
+        guard message.direction == .outgoing(.sent), let deadline = message.ackDeadline, date >= deadline else { return nil }
+        for (_, messages) in chats {
+            guard let index = messages.firstIndex(where: { $0.id == message.id }) else { continue }
+            let replier = messages[(index + 1)...].lazy.compactMap { m -> String? in
+                if case .incoming(let sender) = m.direction { sender } else { nil }
+            }.first
+            return NotConfirmed(repliedAfter: replier)
+        }
+        return NotConfirmed(repliedAfter: nil)
+    }
+
     public func repeatStatus(of message: ChatMessage, at date: Date) -> RepeatStatus? {
         guard let echo = message.echo else { return nil }
         if echo.firstHops.isEmpty {

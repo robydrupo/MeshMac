@@ -362,10 +362,14 @@ public enum Printers {
             }
             return switch message.direction {
             case .outgoing(.sent):
-                switch store.repeatStatus(of: message, at: date) {
-                case nil, .waiting: "> \(message.text)  [sent]"
-                case .noneHeard: "> \(message.text)  [sent, no repeat heard here]"
-                case .repeatedBy(let labels): "> \(message.text)  [sent, repeated by \(labels.joined(separator: ", "))]"
+                if let missing = store.notConfirmed(message, at: date) {
+                    "> \(message.text)  [sent, not confirmed\(missing.repliedAfter.map { ", \($0) replied after it" } ?? "")]"
+                } else {
+                    switch store.repeatStatus(of: message, at: date) {
+                    case nil, .waiting: "> \(message.text)  [sent]"
+                    case .noneHeard: "> \(message.text)  [sent, no repeat heard here]"
+                    case .repeatedBy(let labels): "> \(message.text)  [sent, repeated by \(labels.joined(separator: ", "))]"
+                    }
                 }
             case .outgoing(.delivered): "> \(message.text)  [delivered]"
             case .outgoing(.sending): "> \(message.text)  [sending…]"

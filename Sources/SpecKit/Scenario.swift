@@ -52,6 +52,8 @@ public struct RadioSetup: Sendable, Equatable {
     public var answersNextStatsRequestLate = false
     /// `channel <slot> <name>`: channel slots in use besides slot 0 (Public).
     public var channels: [ChannelSetup]
+    /// `send timeout=<n>s`: the timeout the radio gives for each direct message it sends.
+    public var sendTimeoutSeconds: Int?
     /// `airtime tx=<s> rx=<s>`: the radio's airtime counters since boot.
     public var airtime: Airtime?
     /// `packets received=<n> errors=<n>`: the radio's packet counters since boot.

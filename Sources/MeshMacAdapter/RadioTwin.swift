@@ -62,6 +62,8 @@ public final class RadioTwin: @unchecked Sendable {
     private var airtime = Airtime(tx: 0, rx: 0)
     /// Group text payloads already heard: the radio delivers each only once (Mesh.cpp:141).
     private var seenGroupTexts: Set<Data> = []
+    /// The timeout the radio gives with each direct message it sends (`send timeout=`; firmware MyMesh.cpp:875-883).
+    private var sendTimeoutMilliseconds: UInt32 = 5000
     /// Timestamp of my last flood advert: every copy of it carries the same advert (same payload).
     private var myFloodAdvertTimestamp: UInt32?
     /// Tag of the last discovery request received from the app.
@@ -137,6 +139,7 @@ public final class RadioTwin: @unchecked Sendable {
             dropsLinkAfterNextMessage = setup.dropsLinkAfterNextMessage
             dropsLinkDuringNextMessage = setup.dropsLinkDuringNextMessage
             failsFirstReconnection = setup.failsFirstReconnection
+            sendTimeoutMilliseconds = UInt32(setup.sendTimeoutSeconds ?? 5) * 1000
             setupStatsFault = setup.missesNextStatsRequest ? .miss : setup.answersNextStatsRequestLate ? .late : .none
             queuedMessages = setup.queuedChannelMessages.map { channelMessageFrame(from: $0.from, text: $0.text) }
         }
@@ -203,7 +206,7 @@ public final class RadioTwin: @unchecked Sendable {
             let ack = nextAck
             nextAck += 1
             acks[text] = ack
-            return [.response(.sent(flood: false, expectedAck: ack, timeoutMilliseconds: 5000))]
+            return [.response(.sent(flood: false, expectedAck: ack, timeoutMilliseconds: sendTimeoutMilliseconds))]
         case .sendChannelText(let slot, let timestamp, let text):
             sentChannelMessages[text] = (Int(slot), timestamp)
             return [.response(.ok(value: nil))]

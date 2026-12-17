@@ -76,6 +76,8 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
     public var text: String
     /// Ack code the radio expects for this message (direct messages only).
     public var expectedAck: UInt32?
+    /// When the radio's timeout for the delivery ack ends (direct messages only; the radio tells nothing then).
+    public var ackDeadline: Date?
     /// For my public messages: how to recognise copies passed on by repeaters.
     public var echo: Echo?
     /// For incoming messages: how it reached me.
@@ -190,6 +192,12 @@ public struct Echo: Sendable, Equatable {
     /// After this long without a copy, the message shows "no repeat heard". A repeater waits up to ~2.5x the
     /// packet's airtime before passing it on (simple_repeater/MyMesh.cpp:547-549): a couple of seconds.
     public static let wait: TimeInterval = 60
+}
+
+/// One of my direct messages with no delivery ack after the radio's timeout.
+public struct NotConfirmed: Sendable, Equatable {
+    /// The contact who wrote after it, if any.
+    public var repliedAfter: String?
 }
 
 /// What the user sees about repeats of one of my public messages.
