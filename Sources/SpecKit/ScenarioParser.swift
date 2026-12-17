@@ -312,6 +312,7 @@ private struct Parser {
             return .types(try quoted(typed, line: line))
         }
         if text == "closes spot finder" { return .closesSpotFinder }
+        if let name = suffix(text, after: "closes conversation "), !name.isEmpty { return .closesConversation(name) }
         for (prefix, make) in [("keeps history of ", UserAction.keepsHistory), ("deletes history of ", UserAction.deletesHistory)] {
             guard let target = suffix(text, after: prefix) else { continue }
             if target == "public channel" { return make(.publicChannel) }
@@ -500,6 +501,7 @@ private struct Parser {
         case "chat public channel": return .chat(.publicChannel)
         case "channels": return .channels
         case "unread": return .unread
+        case "direct messages": return .directMessages
         case "direct repeaters": return .directRepeaters
         case "farthest": return .farthest
         case "activity": return .activity

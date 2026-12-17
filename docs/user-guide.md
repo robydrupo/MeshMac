@@ -23,7 +23,7 @@ MeshMac reconnects to the same radio by itself next time, and after a Bluetooth 
 
 | Where | What |
 |---|---|
-| **Sidebar** | Your radio (top), **Channels**, **Contacts**, **Neighbours** (heard directly), **Add Channel** (bottom). |
+| **Sidebar** | Your radio (top), **Channels**, **Direct Messages** (people you're talking to, newest first), **Contacts** (every node), **Neighbours** (heard directly), **Add Channel** (bottom). |
 | **Middle** | The chat you picked. For a repeater or room server: its details instead. |
 | **Toolbar** | **Advert**, **Signal**, **Map**, **Packets and frames**. |
 
@@ -34,6 +34,8 @@ MeshMac reconnects to the same radio by itself next time, and after a Bluetooth 
 | To… | Do this |
 |---|---|
 | Send | Type, press **Return**. |
+| Write to someone | **New Message…** (⌘N) under Direct Messages, pick a companion. Or click them in **Contacts**. |
+| Tidy Direct Messages | Right-click a conversation → **Close Conversation**. It comes back with the next message; the history stays. |
 | Catch up on what you missed | Open the chat: it starts at the first message you hadn't seen, under a red **New messages** line. **↓ Latest** (or **↓ N new**) jumps to the newest. A message counts as unread until you see it: also in the open chat while MeshMac is in the background or minimized, or while you're scrolled up. |
 | Reply | Hover a message → **Reply**. It adds `@[name]`. |
 | Mention someone | Type `@` and pick a name. Messages that mention you are **yellow**. |
@@ -186,6 +188,7 @@ Everything else (scanning, Signal, Live, Map, Packets, channels, settings) only 
 
 | Shortcut | Action |
 |---|---|
+| ⌘N | New Message |
 | ⇧⌘N | Add Channel |
 | ⇧⌘A | Send zero-hop advert |
 | ⇧⌘S | Signal window |

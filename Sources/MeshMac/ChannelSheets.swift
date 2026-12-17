@@ -8,6 +8,8 @@ import SwiftUI
 final class AppUI {
     static let shared = AppUI()
     var addingChannel = false
+    /// File → New Message… (⌘N): pick a companion to write to.
+    var newMessage = false
 }
 
 /// File → Add Channel… (⇧⌘N) and the sidebar's Add Channel button: join a hashtag channel, join a private channel

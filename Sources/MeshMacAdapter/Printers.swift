@@ -257,6 +257,13 @@ public enum Printers {
     }
 
     /// `<chat>  <count>` for chats with unread messages: channels in slot order, then contacts by name.
+    /// `<contact>[  <n> unread]`, newest conversation first.
+    public static func directMessages(_ store: MeshStore) -> [String] {
+        store.directConversations.map { name in
+            store.unread[.contact(name)].map { "\(name)  \($0) unread" } ?? name
+        }
+    }
+
     public static func unread(_ store: MeshStore) -> [String] {
         store.unread.sorted { a, b in
             switch (a.key, b.key) {

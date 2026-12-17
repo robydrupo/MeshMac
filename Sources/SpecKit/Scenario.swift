@@ -309,6 +309,8 @@ public enum UserAction: Sendable, Equatable {
     case keepsHistory(ChatTarget)
     /// `deletes history of <chat>`
     case deletesHistory(ChatTarget)
+    /// `closes conversation <contact>`
+    case closesConversation(String)
 }
 
 /// `advert <name> type=… path=<n> [snr=…] [lat=… lon=…]`
@@ -397,6 +399,8 @@ public enum Projection: Sendable, Hashable {
     case messageDetails(ChatTarget)
     case messageCopies(ChatTarget)
     case unread
+    /// `direct messages`: the sidebar's Direct Messages.
+    case directMessages
     /// `new messages <chat>`: the open chat's "new messages" mark.
     case newMessages(ChatTarget)
     case radioReceives
@@ -462,6 +466,7 @@ extension Projection: CustomStringConvertible {
         case .messageDetails(.contact(let name)): "message details \(name)"
         case .channels: "channels"
         case .unread: "unread"
+        case .directMessages: "direct messages"
         case .directRepeaters: "direct repeaters"
         case .farthest: "farthest"
         case .activity: "activity"

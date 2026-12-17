@@ -28,6 +28,8 @@ public final class MeshStore {
     /// Channel slots in use, in slot order.
     public internal(set) var channels: [ChannelSlot] = []
     public internal(set) var chats: [ChatID: [ChatMessage]] = [:]
+    /// Conversations hidden from Direct Messages until their next message. In memory only.
+    public internal(set) var closedConversations: Set<String> = []
     public private(set) var openChat: ChatID?
     /// Channel slots whose whole history is kept on disk.
     public internal(set) var keptChannels: Set<UInt8> = []
@@ -230,6 +232,22 @@ public final class MeshStore {
         newMessages = nil
         atLatest = true
         markSeen()
+    }
+
+    /// Direct Messages: contacts with messages (not closed) and the open contact chat, newest conversation first.
+    public var directConversations: [String] {
+        var latest: [String: Date] = [:]
+        for (chat, messages) in chats {
+            guard case .contact(let name) = chat, !closedConversations.contains(name), let last = messages.last else { continue }
+            latest[name] = last.receivedAt ?? last.sentAt ?? .distantPast
+        }
+        if case .contact(let name) = openChat, latest[name] == nil { latest[name] = .distantFuture }
+        return latest.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
+    }
+
+    /// Hides a conversation from Direct Messages until its next message; its history stays.
+    public func closeConversation(_ name: String) {
+        closedConversations.insert(name)
     }
 
     /// No chat on screen (e.g. a repeater's details instead): new messages count everywhere.
@@ -539,6 +557,7 @@ public final class MeshStore {
             message.sentAt = now()
         }
         chats[chat, default: []].append(message)
+        if case .contact(let name) = chat { closedConversations.remove(name) }
         defer { saveHistory() }
         if case .incoming = message.direction, !isSeeing(chat) {
             if unread[chat] == nil { firstUnread[chat] = message.id }

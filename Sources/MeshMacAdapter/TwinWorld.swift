@@ -120,6 +120,7 @@ public final class TwinWorld: SpecWorld {
         case .deletesHistory(.publicChannel): store.deleteHistory(.publicChannel)
         case .deletesHistory(.channel(let name)): store.deleteHistory(try channelChat(name))
         case .deletesHistory(.contact(let name)): store.deleteHistory(.contact(name))
+        case .closesConversation(let name): store.closeConversation(name)
         }
     }
 
@@ -170,6 +171,7 @@ public final class TwinWorld: SpecWorld {
         case .chat(.channel(let name)): (try? channelChat(name)).map { Printers.chat(store, $0) } ?? ["(no channel named \(name))"]
         case .channels: Printers.channels(store)
         case .unread: Printers.unread(store)
+        case .directMessages: Printers.directMessages(store)
         case .directRepeaters: Printers.directRepeaters(store)
         case .farthest: Printers.farthest(store)
         case .activity: Printers.activity(store)

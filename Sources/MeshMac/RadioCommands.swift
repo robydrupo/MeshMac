@@ -35,6 +35,8 @@ struct RadioCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
+            Button("New Message…") { AppUI.shared.newMessage = true }
+                .keyboardShortcut("n", modifiers: [.command])
             Button("Add Channel…") { AppUI.shared.addingChannel = true }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(!store.connection.isConnected)

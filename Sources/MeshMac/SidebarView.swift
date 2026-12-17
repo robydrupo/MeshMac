@@ -55,6 +55,27 @@ struct SidebarView: View {
                             }
                     }
                 }
+                Section("Direct Messages") {
+                    ForEach(store.directConversations, id: \.self) { name in
+                        DirectMessageRow(name: name, last: store.chats[.contact(name)]?.last, now: store.now())  // the timeline redraws it
+                            .badge(store.unread[.contact(name)] ?? 0)
+                            .tag(ChatID.contact(name))
+                            .contextMenu {
+                                Button("Close Conversation") {
+                                    if selection == .contact(name) { selection = nil }
+                                    store.closeConversation(name)
+                                }
+                                .help("Hide it until the next message; the history stays")
+                            }
+                    }
+                    Button { AppUI.shared.newMessage = true } label: {
+                        Label("New Message…", systemImage: "square.and.pencil")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .selectionDisabled()
+                    .help("Write to a companion (⌘N)")
+                }
                 Section("Contacts") {
                     // Filters as the first rows (not in the header), so the collapse arrow sits next to "Contacts"
                     // and collapsing hides them too.
@@ -84,7 +105,6 @@ struct SidebarView: View {
                     .selectionDisabled()
                     ForEach(store.contacts(matching: contactFilter, type: contactType), id: \.publicKey) { contact in
                         ContactRow(contact: contact, lastHeard: store.lastHeardAge(of: contact, at: timeline.date))
-                            .badge(store.unread[.contact(contact.name)] ?? 0)
                             .tag(ChatID.contact(contact.name))
                     }
                     if store.contacts(matching: contactFilter, type: contactType).isEmpty, !store.contacts.isEmpty {
@@ -147,6 +167,68 @@ extension SidebarView {
         case .sensor: "Sensors"
         case .unknown: "Other"
         }
+    }
+}
+
+/// A conversation in Direct Messages: the name, and when its last message was sent or received.
+struct DirectMessageRow: View {
+    let name: String
+    let last: ChatMessage?
+    let now: Date
+
+    var body: some View {
+        HStack {
+            Image(systemName: "person").foregroundStyle(.secondary).frame(width: 18)
+            Text(name).lineLimit(1)
+            Spacer()
+            if let at = last.flatMap({ $0.receivedAt ?? $0.sentAt }) {
+                Text(Age.text(seconds: max(0, Int(now.timeIntervalSince(at)))))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// File → New Message… (⌘N): pick a companion; its chat opens and the conversation joins Direct Messages.
+struct NewMessageSheet: View {
+    let store: MeshStore
+    let open: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var filter = ""
+
+    private var companions: [Contact] {
+        store.contacts(matching: filter, type: .companion).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("New Message").font(.headline)
+            TextField("Search companions", text: $filter)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { if let first = companions.first { pick(first.name) } }
+            List(companions, id: \.publicKey) { contact in
+                Button { pick(contact.name) } label: {
+                    HStack {
+                        Text(contact.name)
+                        Spacer()
+                        Text(contact.routeHops.map { $0 == 0 ? "direct" : "\($0) hop\($0 == 1 ? "" : "s")" } ?? "no route")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(minHeight: 240)
+            .overlay { if companions.isEmpty { Text("No companions").foregroundStyle(.secondary) } }
+            HStack { Spacer(); Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction) }
+        }
+        .padding()
+        .frame(width: 360)
+    }
+
+    private func pick(_ name: String) {
+        open(name)
+        dismiss()
     }
 }
 
