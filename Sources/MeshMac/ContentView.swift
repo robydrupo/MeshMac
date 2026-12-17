@@ -34,6 +34,7 @@ struct ContentView: View {
                     .id(selection)
             } else {
                 ContentUnavailableView("No chat selected", systemImage: "bubble.left.and.bubble.right")
+                    .onAppear { store.closeChat() }
             }
         }
         // meshcore:// links clicked in a message: show what they would add (nothing is written yet).

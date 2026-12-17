@@ -248,6 +248,8 @@ public final class MeshStore {
     /// Hides a conversation from Direct Messages until its next message; its history stays.
     public func closeConversation(_ name: String) {
         closedConversations.insert(name)
+        // Closing the conversation on screen also leaves it, or the open chat would keep it listed.
+        if openChat == .contact(name) { closeChat() }
     }
 
     /// No chat on screen (e.g. a repeater's details instead): new messages count everywhere.
