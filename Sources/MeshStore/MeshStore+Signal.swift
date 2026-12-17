@@ -323,6 +323,12 @@ extension MeshStore {
             if let hops = details.hops { noteHops("name:" + sender, hops: hops, kind: .message, key: nil) }
             var message = ChatMessage(direction: .incoming(sender: sender), text: m.text, details: details)
             message.sentAt = Date(timeIntervalSince1970: TimeInterval(m.timestamp))
+            // Another attempt of a message already here (same sender, timestamp and text): the radio passes every
+            // attempt on (BaseChatMesh.cpp:229-265). Show it once.
+            let isRepeat = chats[.contact(sender)]?.contains {
+                $0.direction == message.direction && $0.sentAt == message.sentAt && $0.text == message.text
+            } ?? false
+            if isRepeat { return }
             receiveMessage(message, in: .contact(sender))
         case .channelMessage(let m):
             // Channel text is "<sender>: <message>" (firmware BaseChatMesh.cpp:523).

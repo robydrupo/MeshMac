@@ -180,10 +180,10 @@ public actor MeshCoreClient {
 
     /// Returns the ack code the radio expects and the timestamp sent with the message.
     public func sendText(
-        to recipientPrefix: Data, text: String, timestamp: UInt32? = nil
+        to recipientPrefix: Data, text: String, timestamp: UInt32? = nil, attempt: UInt8 = 0
     ) async throws -> (ack: UInt32, timestamp: UInt32, timeoutMilliseconds: UInt32) {
         let timestamp = timestamp ?? clock()
-        let command = Command.sendText(type: .plain, attempt: 0, timestamp: timestamp, recipientPrefix: recipientPrefix, text: text)
+        let command = Command.sendText(type: .plain, attempt: attempt, timestamp: timestamp, recipientPrefix: recipientPrefix, text: text)
         let (ack, timeout): (UInt32, UInt32) = try await single(command) {
             if case .sent(_, let ack, let timeout) = $0 { (ack, timeout) } else { nil }
         }

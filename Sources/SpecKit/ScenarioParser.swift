@@ -322,6 +322,9 @@ private struct Parser {
             }
             return .sendsAdvert(advert)
         }
+        if let message = suffix(text, after: "resends ") {
+            return .resends(try quoted(message, line: line))
+        }
         if let message = suffix(text, after: "sends ") {
             return .sends(try quoted(message, line: line))
         }
@@ -333,6 +336,13 @@ private struct Parser {
         if text == "drops the link" { return .dropsLink }
         if let name = suffix(text, after: "removes contact ") { return .removesContact(name) }
         if let name = suffix(text, after: "visible ") { return .visible(name) }
+        if let rest = suffix(text, after: "delivery ack for attempt ") {
+            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let attempt = Int(parts[0]), attempt >= 1 else {
+                throw error(line, "expected delivery ack for attempt <n> <text>: \(text)")
+            }
+            return .deliveryAck(parts[1], attempt: attempt)
+        }
         if let message = suffix(text, after: "delivery ack ") { return .deliveryAck(message) }
         if let args = suffix(text, after: "hears my advert ") {
             let kv = try keyValues(try tokenize(args, line: line)[...], allowed: ["via"], line: line)
@@ -420,12 +430,15 @@ private struct Parser {
             let tokens = try tokenize(args, line: line)
             let head = tokens.prefix(2).map { $0.isQuoted ? "\"\($0.text)\"" : $0.text }.joined(separator: " ")
             let (from, body) = try fromAndText(head, line: line)
-            let kv = try keyValues(tokens.dropFirst(2), allowed: ["hops", "route", "snr"], line: line)
+            let kv = try keyValues(tokens.dropFirst(2), allowed: ["hops", "route", "snr", "via"], line: line)
             if let route = kv["route"], route != "direct" { throw error(line, "route must be direct: \(route)") }
-            if kv["route"] != nil, kv["hops"] != nil { throw error(line, "hops= and route=direct exclude each other") }
+            if [kv["route"], kv["hops"], kv["via"]].compactMap({ $0 }).count > 1 {
+                throw error(line, "hops=, via= and route=direct exclude each other")
+            }
+            let route = try kv["via"].map { try via($0, line: line) } ?? []
             return .message(
-                from: from, text: body, hops: try kv["hops"].map { try int($0, line: line) },
-                directRoute: kv["route"] == "direct", snr: try kv["snr"].map { try double($0, line: line) })
+                from: from, text: body, hops: route.isEmpty ? try kv["hops"].map { try int($0, line: line) } : route.count,
+                directRoute: kv["route"] == "direct", snr: try kv["snr"].map { try double($0, line: line) }, via: route)
         }
         if let args = suffix(text, after: "advert ") {
             let tokens = try tokenize(args, line: line)

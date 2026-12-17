@@ -70,12 +70,19 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
     public enum Direction: Sendable, Equatable {
         case outgoing(DeliveryStatus)
         case incoming(sender: String)
+
+        /// Mine, and the link dropped before the radio's answer.
+        public var isUnconfirmed: Bool {
+            if case .outgoing(.unconfirmed) = self { true } else { false }
+        }
     }
 
     public var direction: Direction
     public var text: String
-    /// Ack code the radio expects for this message (direct messages only).
-    public var expectedAck: UInt32?
+    /// Ack codes the radio expects for this message, one per attempt (direct messages only). Any of them = delivered.
+    public var expectedAcks: [UInt32] = []
+    /// How many times I sent it (direct messages: a resend is the next attempt).
+    public var attempts = 1
     /// When the radio's timeout for the delivery ack ends (direct messages only; the radio tells nothing then).
     public var ackDeadline: Date?
     /// For my public messages: how to recognise copies passed on by repeaters.
@@ -92,11 +99,10 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
     public var pendingReaction: Reactions.Parsed?
 
     public init(
-        direction: Direction, text: String, expectedAck: UInt32? = nil, echo: Echo? = nil, details: MessageDetails? = nil
+        direction: Direction, text: String, echo: Echo? = nil, details: MessageDetails? = nil
     ) {
         self.direction = direction
         self.text = text
-        self.expectedAck = expectedAck
         self.echo = echo
         self.details = details
     }

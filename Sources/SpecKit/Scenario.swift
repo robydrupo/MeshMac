@@ -252,6 +252,8 @@ public enum UserAction: Sendable, Equatable {
     case disconnects
     case opensChat(ChatTarget)
     case sends(String)
+    /// `resends "<text>"`: my direct message with that text in the open chat, again, as the next attempt.
+    case resends(String)
     case sendsAdvert(AdvertKind)
     case opensNeighbours
     /// `discovers nearby repeaters`: one zero-hop discovery request (confirmed by the user).
@@ -333,14 +335,15 @@ public enum RadioEvent: Sendable, Equatable {
     /// `removes contact <name>`: the radio forgets a contact (e.g. deleted from the phone app).
     case removesContact(String)
     case advert(AdvertSetup)
-    /// `message from=<contact> "<text>" [hops=<n> | route=direct] [snr=<x>]`; `hops` nil and `directRoute`
-    /// false = unspecified.
-    case message(from: String, text: String, hops: Int? = nil, directRoute: Bool = false, snr: Double? = nil)
+    /// `message from=<contact> "<text>" [hops=<n> | via=<repeater>[,…] | route=direct] [snr=<x>]`; `hops` nil and
+    /// `directRoute` false = unspecified; `via` = came by flood through those repeaters (hops = their count).
+    case message(from: String, text: String, hops: Int? = nil, directRoute: Bool = false, snr: Double? = nil, via: [String] = [])
     /// `channel message from=<name> "<text>" [channel=<name>]`; nil channel = Public.
     case channelMessage(from: String, text: String, channel: String? = nil)
     /// `replaces channel <slot> with <name>`: another app writes a different channel into that slot.
     case replacesChannel(slot: Int, name: String)
-    case deliveryAck(String)
+    /// `delivery ack <text>` (latest attempt) or `delivery ack for attempt <n> <text>` (1 = the first send).
+    case deliveryAck(String, attempt: Int? = nil)
     /// `path learned <name> path=<n>`: the radio found a route to that contact.
     case pathLearned(name: String, path: Int)
     /// `hears packet snr=<x>`: a packet between other nodes, not addressed to us.

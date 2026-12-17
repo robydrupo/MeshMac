@@ -39,7 +39,10 @@ public final class RadioTwin: @unchecked Sendable {
     /// A late answer, sent just before the answer to the next command.
     private var lateReply: [Data] = []
     private var connections = 0
-    private var acks: [String: UInt32] = [:]
+    /// Expected acks of each direct message I sent, by text: one per attempt, in order.
+    private var acks: [String: [UInt32]] = [:]
+    /// Timestamp of the first send of each direct message, by text (a resend should repeat it).
+    private var firstSendTimestamps: [String: UInt32] = [:]
     private var nextAck: UInt32 = 0x1000_0001
     /// Advert timestamps: each `WHEN radio advert` is a new advert.
     private var advertClock: UInt32 = RadioTwin.now
@@ -199,13 +202,14 @@ public final class RadioTwin: @unchecked Sendable {
         case .syncNextMessage:
             guard !queuedMessages.isEmpty else { return [.response(.noMoreMessages)] }
             return [try! FrameCodec.decodeRadioFrame(queuedMessages.removeFirst())]
-        case .sendText(_, _, _, let prefix, let text):
+        case .sendText(_, let attempt, let timestamp, let prefix, let text):
             guard contacts.contains(where: { $0.publicKey.prefix(6) == prefix }) else {
                 return [.response(.error(code: 2))]  // ERR_CODE_NOT_FOUND
             }
             let ack = nextAck
             nextAck += 1
-            acks[text] = ack
+            if attempt == 0 { acks[text] = []; firstSendTimestamps[text] = timestamp }
+            acks[text, default: []].append(ack)
             return [.response(.sent(flood: false, expectedAck: ack, timeoutMilliseconds: sendTimeoutMilliseconds))]
         case .sendChannelText(let slot, let timestamp, let text):
             sentChannelMessages[text] = (Int(slot), timestamp)
@@ -333,14 +337,17 @@ public final class RadioTwin: @unchecked Sendable {
                     routeHops: nil, latitude: advert.latitude, longitude: advert.longitude, lastModified: clock.seconds)
                 contacts.append(contact)
                 return [rxLog, encode(.push(.newAdvert(frame(for: contact))))]
-            case .message(let from, let text, let hops, _, let snr):
+            case .message(let from, let text, let hops, _, let snr, let via):
                 guard let contact = contacts.first(where: { $0.name == from }) else { return [] }
+                // Heard by flood first: the radio logs the packet before it decrypts it (MyMesh.cpp logRxRaw).
+                let heard = via.isEmpty ? [] : [encode(.push(.rxLog(
+                    snr: snr ?? 0, rssi: -100, raw: directTextPacket(from: contact.publicKey, via: via))))]
                 // path_len: hops if it came by flood, 0xFF over a known route (MyMesh.cpp:452).
                 let path = hops.map { PathLength(hops: $0, hashSize: 1) } ?? .unknown
                 queuedMessages.append(encode(.response(.contactMessage(ContactMessage(
                     snr: snr ?? 0, senderPrefix: contact.publicKey.prefix(6), pathLength: path, textType: .plain,
                     timestamp: clock.seconds, text: text)))))
-                return [encode(.push(.messageWaiting))]
+                return heard + [encode(.push(.messageWaiting))]
             case .airtime(let counters):
                 airtime = Airtime(tx: counters.tx, rx: counters.rx, noise: counters.noise ?? airtime.noise)
                 return []
@@ -408,8 +415,11 @@ public final class RadioTwin: @unchecked Sendable {
                 // Another app's SET_CHANNEL (MyMesh.cpp:1769-1780): saved, nothing pushed to this app.
                 channels[slot] = (name, Self.channelSecret(name))
                 return []
-            case .deliveryAck(let text):
-                guard let ack = acks[text] else { return [] }
+            case .deliveryAck(let text, let attempt):
+                guard let sent = acks[text] else { return [] }
+                let index = attempt.map { $0 - 1 } ?? sent.count - 1
+                guard sent.indices.contains(index) else { return [] }
+                let ack = sent[index]
                 return [encode(.push(.sendConfirmed(ack: ack, roundTripMilliseconds: 1500)))]
             case .pathLearned(let name, let path):
                 guard let index = contacts.firstIndex(where: { $0.name == name }) else { return [] }
@@ -466,6 +476,14 @@ public final class RadioTwin: @unchecked Sendable {
             path: Data([0x33]), payload: Data([toMe ? deviceKey[0] : 0x44, 0x55, 0xa1, 0xa2]) + Data(repeating: 0x77, count: 16)))
     }
 
+    /// A direct text message to me, passed on by flood through `via` in order (Mesh.cpp:488-510: dest hash = my key's
+    /// first byte, src hash = the sender's, MAC, ciphertext). Ciphertext and MAC fictional.
+    private func directTextPacket(from sender: Data, via: [String]) -> Data {
+        FrameCodec.encode(MeshPacket(
+            routeType: .flood, payloadType: 0x02, pathLength: PathLength(hops: via.count, hashSize: 1),
+            path: pathIDs(via, size: 1), payload: Data([deviceKey[0], sender[0], 0xa1, 0xa2]) + Data(repeating: 0x77, count: 16)))
+    }
+
     /// A group text passed on by `via`, in order: each repeater appends the first byte of its key (Mesh.cpp:349).
     /// Region-scoped packets carry two transport codes (Packet.h:14; fictional values).
     private func groupTextPacket(_ payload: Data, via: [String], scoped: Bool = false, region: String? = nil, idSize: Int = 1) -> Data {
@@ -483,10 +501,12 @@ public final class RadioTwin: @unchecked Sendable {
         case .deviceQuery: return "device_query"
         case .getContacts: return "get_contacts"
         case .syncNextMessage: return "sync_next_message"
-        case .sendText(_, _, _, let prefix, let text):
+        case .sendText(_, let attempt, let timestamp, let prefix, let text):
             let name = contacts.first { $0.publicKey.prefix(6) == prefix }?.name
                 ?? prefix.hexString
-            return "send_text  to=\(name)  \"\(text)\""
+            guard attempt > 0 else { return "send_text  to=\(name)  \"\(text)\"" }
+            let same = firstSendTimestamps[text] == timestamp ? "same timestamp" : "new timestamp"
+            return "send_text  to=\(name)  \"\(text)\"  attempt=\(attempt)  \(same)"
         case .sendChannelText(let channel, _, let text):
             return "send_channel  channel=\(channel == 0 ? "public" : String(channel))  \"\(text)\""
         case .sendSelfAdvert(let mode):

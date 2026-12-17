@@ -46,7 +46,9 @@ when it is too long.
 - **delivered** — (direct messages) the other radio confirmed it.
 - **not confirmed** after **sent** — (direct messages) no confirmation came back within the radio's timeout. It may
   still have arrived: confirmations get lost too, and a late one still turns it to **delivered**. "… replied after it"
-  means the contact wrote since: a hint, not proof. MeshMac never resends by itself.
+  means the contact wrote since: a hint, not proof. MeshMac never resends by itself: right-click your message →
+  **Resend** to send it again (it then shows **attempt 2**, …). If the first one did arrive, the other app may show it
+  twice; MeshMac shows a repeated message from a contact only once.
 - **repeated by …** — (channels) these repeaters passed it on.
 - **not confirmed: …** — Bluetooth dropped while sending: it may or may not have gone out.
 
@@ -147,6 +149,7 @@ The mesh is shared: MeshMac transmits only when you do one of these.
 | Action | Asks first? |
 |---|---|
 | Send a message or reaction | — |
+| Resend a direct message | — |
 | Zero-hop advert | — |
 | Flood advert | yes |
 | Discover who hears me | yes |

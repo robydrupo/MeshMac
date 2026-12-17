@@ -287,7 +287,13 @@ struct MessageRow: View {
                     .tint(.white)
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10))
-                    .contextMenu { reactMenu("me") }
+                    .contextMenu {
+                        reactMenu("me")
+                        if store.canResend(message) {
+                            Button("Resend") { store.resend(message.id) }
+                                .help("Send the same message again. If the first one arrived, the other app may get it twice.")
+                        }
+                    }
                 ReactionChips(reactions: message.reactions)
                 // "no repeat heard" and "not confirmed" appear after a while: re-evaluate every 5 s.
                 TimelineView(.periodic(from: .now, by: 5)) { timeline in
@@ -322,14 +328,14 @@ struct MessageRow: View {
     static let palette: [Color] = [.teal, .purple, .orange, .pink, .green, .indigo, .brown, .cyan]
 
     private func notConfirmedText(_ missing: NotConfirmed) -> String {
-        "sent · not confirmed" + (missing.repliedAfter.map { " · \($0) replied after it" } ?? "")
+        "sent" + (message.attempts > 1 ? " · attempt \(message.attempts)" : "") + " · not confirmed" + (missing.repliedAfter.map { " · \($0) replied after it" } ?? "")
     }
 
     private func statusText(_ status: DeliveryStatus, _ repeats: RepeatStatus?) -> String {
         switch status {
         case .sent:
             switch repeats {
-            case nil: "sent"
+            case nil: message.attempts > 1 ? "sent · attempt \(message.attempts)" : "sent"
             case .waiting: "sent · listening for repeats…"
             case .noneHeard: "sent · no repeat heard here"
             case .repeatedBy(let labels): "sent · repeated by \(labels.joined(separator: ", "))"

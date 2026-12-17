@@ -355,6 +355,23 @@ public enum Printers {
         }
     }
 
+    /// `attempt <n>` once a direct message was resent.
+    private static func attemptNote(_ message: ChatMessage) -> [String] {
+        message.attempts > 1 ? ["attempt \(message.attempts)"] : []
+    }
+
+    /// What follows "sent": not confirmed (direct messages), or repeats heard (channel messages).
+    private static func sentNotes(_ store: MeshStore, _ message: ChatMessage, at date: Date) -> [String] {
+        if let missing = store.notConfirmed(message, at: date) {
+            return ["not confirmed"] + (missing.repliedAfter.map { ["\($0) replied after it"] } ?? [])
+        }
+        return switch store.repeatStatus(of: message, at: date) {
+        case nil, .waiting: []
+        case .noneHeard: ["no repeat heard here"]
+        case .repeatedBy(let labels): ["repeated by \(labels.joined(separator: ", "))"]
+        }
+    }
+
     private static func chatLine(_ store: MeshStore, _ message: ChatMessage, at date: Date) -> String {
             if let parsed = message.pendingReaction, case .incoming(let sender) = message.direction {
                 let about = parsed.to.map { "a message from \($0)" } ?? "a message"
@@ -362,15 +379,7 @@ public enum Printers {
             }
             return switch message.direction {
             case .outgoing(.sent):
-                if let missing = store.notConfirmed(message, at: date) {
-                    "> \(message.text)  [sent, not confirmed\(missing.repliedAfter.map { ", \($0) replied after it" } ?? "")]"
-                } else {
-                    switch store.repeatStatus(of: message, at: date) {
-                    case nil, .waiting: "> \(message.text)  [sent]"
-                    case .noneHeard: "> \(message.text)  [sent, no repeat heard here]"
-                    case .repeatedBy(let labels): "> \(message.text)  [sent, repeated by \(labels.joined(separator: ", "))]"
-                    }
-                }
+                "> \(message.text)  [" + (["sent"] + attemptNote(message) + sentNotes(store, message, at: date)).joined(separator: ", ") + "]"
             case .outgoing(.delivered): "> \(message.text)  [delivered]"
             case .outgoing(.sending): "> \(message.text)  [sending…]"
             case .outgoing(.unconfirmed(let reason)):

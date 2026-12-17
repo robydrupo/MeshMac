@@ -247,7 +247,7 @@ public final class MeshStore {
                     let sent = try await store.client.sendText(to: contact.publicKey.prefix(6), text: text, timestamp: timestamp)
                     let deadline = store.now().addingTimeInterval(TimeInterval(sent.timeoutMilliseconds) / 1000)
                     store.update(id, in: chat) {
-                        $0.direction = .outgoing(.sent); $0.expectedAck = sent.ack; $0.ackDeadline = deadline
+                        $0.direction = .outgoing(.sent); $0.expectedAcks = [sent.ack]; $0.ackDeadline = deadline
                     }
                 case .channel(let index):
                     try await store.sendInChannel(index, text: text, timestamp: timestamp)
@@ -266,6 +266,35 @@ public final class MeshStore {
             } catch {
                 store.update(id, in: chat) { $0.direction = .outgoing(.notSent(reason: "\(error)")) }
                 throw error
+            }
+        }
+    }
+
+    /// A message of mine in the open direct chat, not delivered, while connected.
+    public func canResend(_ message: ChatMessage) -> Bool {
+        guard case .contact = openChat, case .connected = connection, message.sentAt != nil else { return false }
+        return message.direction == .outgoing(.sent) || message.direction.isUnconfirmed
+    }
+
+    /// Sends my direct message again as the next attempt: same text and timestamp, so it is the same message with a new
+    /// packet and its own ack (BaseChatMesh.cpp:463-483). Only while it is not delivered. Transmits.
+    public func resend(_ id: UUID) {
+        guard let chat = openChat, case .contact(let name) = chat,
+              let message = chats[chat]?.first(where: { $0.id == id }), canResend(message), let sentAt = message.sentAt,
+              let contact = contacts.first(where: { $0.name == name })
+        else { return }
+        let attempt = message.attempts
+        run { store in
+            let sent = try await store.client.sendText(
+                to: contact.publicKey.prefix(6), text: message.text, timestamp: UInt32(sentAt.timeIntervalSince1970),
+                attempt: UInt8(min(attempt, 255)))
+            let deadline = store.now().addingTimeInterval(TimeInterval(sent.timeoutMilliseconds) / 1000)
+            store.update(id, in: chat) {
+                guard $0.direction != .outgoing(.delivered) else { return }
+                $0.direction = .outgoing(.sent)
+                $0.expectedAcks.append(sent.ack)
+                $0.attempts = attempt + 1
+                $0.ackDeadline = deadline
             }
         }
     }
@@ -552,7 +581,7 @@ public final class MeshStore {
             }
         case .sendConfirmed(let ack, _):
             for (chat, messages) in chats {
-                if let index = messages.firstIndex(where: { $0.expectedAck == ack }) {
+                if let index = messages.firstIndex(where: { $0.expectedAcks.contains(ack) }) {
                     chats[chat]?[index].direction = .outgoing(.delivered)
                 }
             }

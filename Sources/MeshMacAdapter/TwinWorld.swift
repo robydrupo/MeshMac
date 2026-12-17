@@ -64,6 +64,11 @@ public final class TwinWorld: SpecWorld {
         case .opensChat(.publicChannel): store.open(.publicChannel)
         case .opensChat(.channel(let name)): store.open(try channelChat(name))
         case .sends(let text): store.send(text)
+        case .resends(let text):
+            let mine = store.openChat.flatMap { store.chats[$0] }?.last {
+                if case .outgoing = $0.direction { $0.text == text } else { false }
+            }
+            if let mine { store.resend(mine.id) }
         case .sendsAdvert(.zeroHop): store.sendAdvert(.zeroHop)
         case .sendsAdvert(.flood): store.sendAdvert(.flood)
         case .opensNeighbours: break  // a view selection; the projection reads the Store
