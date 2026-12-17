@@ -164,10 +164,14 @@ public struct PathView: Sendable, Equatable {
         public var shortLabel: String { PathView.label(names: candidates.map(\.name), id: id, short: true) }
     }
 
+    /// The other end: the sender of a message, or the contact a route of mine leads to (`outward`).
     public var sender: String?
     public var senderPosition: (lat: Double, lon: Double)?
+    /// In order of travel: sender side first, or my side first when `outward`.
     public var hops: [Hop]
     public var myPosition: (lat: Double, lon: Double)?
+    /// A route of mine to `sender` (my radio's saved route), not a path that reached me.
+    public var outward = false
 
     /// A repeater ID as a name, the one wording used everywhere: `?<hex>` when no contact has it, the name when one
     /// does, `A or B?` when several share it (short: `A +1?`, the first name and how many others).
@@ -181,7 +185,7 @@ public struct PathView: Sendable, Equatable {
     }
 
     public static func == (a: PathView, b: PathView) -> Bool {
-        a.sender == b.sender && a.hops == b.hops && a.senderPosition?.lat == b.senderPosition?.lat
+        a.sender == b.sender && a.outward == b.outward && a.hops == b.hops && a.senderPosition?.lat == b.senderPosition?.lat
             && a.senderPosition?.lon == b.senderPosition?.lon && a.myPosition?.lat == b.myPosition?.lat
             && a.myPosition?.lon == b.myPosition?.lon
     }

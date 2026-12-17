@@ -70,20 +70,26 @@ public enum Printers {
         return store.nodeDetails(contact, at: store.now()).map { "\($0.field)  \($0.value)" }
     }
 
+    /// A contact's saved route, from me outward.
+    public static func route(_ store: MeshStore, _ name: String) -> [String] {
+        guard let contact = store.contacts.first(where: { $0.name == name }) else { return ["(no contact named \(name))"] }
+        guard let view = store.routeView(of: contact) else { return ["(no route)"] }
+        return path(view)
+    }
+
+    /// `from <sender>`, the hops, `me`; or, for a route of mine, `me`, the hops, `to <contact>`.
     public static func path(_ view: PathView?) -> [String] {
         guard let view else { return ["(no path)"] }
+        func line(_ parts: [String?]) -> String { parts.compactMap { $0 }.joined(separator: "  ") }
         func position(_ p: (lat: Double, lon: Double)?) -> String? { p.map { String(format: "%.6f, %.6f", $0.lat, $0.lon) } }
-        var lines: [String] = []
-        if let sender = view.sender { lines.append((["from \(sender)", position(view.senderPosition)].compactMap { $0 }).joined(separator: "  ")) }
-        for (index, hop) in view.hops.enumerated() {
+        let hops = view.hops.enumerated().map { index, hop in
             let where_ = hop.placed.flatMap { c in c.latitude.flatMap { lat in c.longitude.map { (lat: lat, lon: $0) } } }
-            var parts = ["\(index + 1)", hop.label]
-            if hop.candidates.count > 1, let placed = hop.placed { parts.append("map: \(placed.name)?") }
-            if let text = position(where_) { parts.append(text) }
-            lines.append(parts.joined(separator: "  "))
+            let choice = hop.candidates.count > 1 ? hop.placed.map { "map: \($0.name)?" } : nil
+            return line(["\(index + 1)", hop.label, choice, position(where_)])
         }
-        lines.append((["me", position(view.myPosition)].compactMap { $0 }).joined(separator: "  "))
-        return lines
+        let me = line(["me", position(view.myPosition)])
+        let other = view.sender.map { line([(view.outward ? "to " : "from ") + $0, position(view.senderPosition)]) }
+        return view.outward ? [me] + hops + [other].compactMap { $0 } : [other].compactMap { $0 } + hops + [me]
     }
 
     public static func pathOfLastMessage(_ store: MeshStore, _ id: ChatID) -> [String] {

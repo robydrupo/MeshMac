@@ -193,6 +193,7 @@ public final class TwinWorld: SpecWorld {
             (try? channelChat(name)).map { Printers.mentionsOfMe(store, $0) } ?? ["(no channel named \(name))"]
         case .packets: Printers.packets(store)
         case .node(let name): Printers.node(store, name)
+        case .routeOf(let name): Printers.route(store, name)
         case .pathOfLastMessage(.publicChannel): Printers.pathOfLastMessage(store, .publicChannel)
         case .pathOfLastMessage(.contact(let name)): Printers.pathOfLastMessage(store, .contact(name))
         case .pathOfLastMessage(.channel(let name)):

@@ -18,7 +18,8 @@ struct PathPanel<Accessory: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Path · \(view.hops.count) hop\(view.hops.count == 1 ? "" : "s")").font(.headline)
+                Text("\(view.outward ? "Route to \(view.sender ?? "")" : "Path") · \(view.hops.count) hop\(view.hops.count == 1 ? "" : "s")")
+                    .font(.headline)
                 Spacer()
                 if let store, let message, let route = store.pingRoute(of: message) {
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -52,12 +53,12 @@ struct PathPanel<Accessory: View>: View {
             }
             // Plain rows sized to the path; only a long path scrolls.
             let rows = VStack(alignment: .leading, spacing: 4) {
-                if let sender = view.sender { row("from", sender) }
+                if view.outward { row("", "me") } else if let sender = view.sender { row("from", sender) }
                 ForEach(Array(view.hops.enumerated()), id: \.offset) { index, hop in
                     row("\(index + 1)", hop.shortLabel,
                         help: hop.label + (hop.candidates.count > 1 ? (hop.placed.map { " · map: \($0.name)?" } ?? "") : ""))
                 }
-                row("", "me")
+                if view.outward, let sender = view.sender { row("to", sender) } else if !view.outward { row("", "me") }
             }
             if view.hops.count > 12 {
                 ScrollView { rows.frame(maxWidth: .infinity, alignment: .leading) }.frame(height: 300)
@@ -107,13 +108,17 @@ struct PathPanel<Accessory: View>: View {
                                 coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), gapBefore: gap && !result.isEmpty))
             gap = false
         }
-        if let sender = view.sender { add(sender, "person.fill", .green, view.senderPosition?.lat, view.senderPosition?.lon) }
+        let me = { add("Me", "house.fill", .blue, view.myPosition?.lat, view.myPosition?.lon) }
+        let other = {
+            if let sender = view.sender { add(sender, "person.fill", .green, view.senderPosition?.lat, view.senderPosition?.lon) }
+        }
+        view.outward ? me() : other()
         for (index, hop) in view.hops.enumerated() {
             let guess = hop.candidates.count > 1
             add("\(index + 1) \(hop.placed?.name ?? hop.label)\(guess ? "?" : "")", "antenna.radiowaves.left.and.right",
                 guess ? .orange : .red, hop.placed?.latitude, hop.placed?.longitude)
         }
-        add("Me", "house.fill", .blue, view.myPosition?.lat, view.myPosition?.lon)
+        view.outward ? other() : me()
         return result
     }
 }

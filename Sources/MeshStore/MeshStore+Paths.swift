@@ -118,10 +118,21 @@ extension MeshStore {
         return pathView(ids: ids, sender: name, senderKey: senderKey)
     }
 
-    private func pathView(ids: [Data], sender: String?, senderKey: Data?) -> PathView {
+    /// The route my radio saved for a contact (the one my direct messages follow), my side first. Nil when unknown.
+    public func routeView(of contact: Contact) -> PathView? {
+        guard let hops = contact.routeHops else { return nil }
+        let size = contact.routeHashSize
+        let ids = stride(from: 0, to: min(hops * size, contact.routePath.count), by: size)
+            .map { contact.routePath.dropFirst($0).prefix(size) }
+        return pathView(ids: ids, sender: contact.name, senderKey: contact.publicKey, outward: true)
+    }
+
+    private func pathView(ids: [Data], sender: String?, senderKey: Data?, outward: Bool = false) -> PathView {
         let senderContact = contacts.first { c in senderKey.map { c.publicKey == $0 } ?? (c.name == sender) }
         let senderPosition = senderContact.flatMap { c in c.latitude.flatMap { lat in c.longitude.map { (lat, $0) } } }
-        var previous = senderPosition
+        let me = device.flatMap { d in d.latitude.flatMap { lat in d.longitude.map { (lat, $0) } } }
+        // Shared IDs are placed by proximity, starting from where the route starts.
+        var previous = outward ? me : senderPosition
         let hops = ids.map { id -> PathView.Hop in
             let candidates = repeaterCandidates(id)
             let located = candidates.filter { $0.latitude != nil && $0.longitude != nil }
@@ -134,8 +145,9 @@ extension MeshStore {
             if let placed, let lat = placed.latitude, let lon = placed.longitude { previous = (lat, lon) }
             return PathView.Hop(id: id, candidates: candidates, placed: placed)
         }
-        let me = device.flatMap { d in d.latitude.flatMap { lat in d.longitude.map { (lat, $0) } } }
-        return PathView(sender: sender, senderPosition: senderPosition, hops: hops, myPosition: me)
+        var view = PathView(sender: sender, senderPosition: senderPosition, hops: hops, myPosition: me)
+        view.outward = outward
+        return view
     }
 
     /// `via <repeater> · <n> hop(s) · SNR <x>` (when the packet was heard), `direct from sender · SNR <x>` or `saved route · SNR <x>`.

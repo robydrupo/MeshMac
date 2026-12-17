@@ -399,6 +399,8 @@ public enum Projection: Sendable, Hashable {
     case node(String)
     case messageTimes(ChatTarget)
     case pathOfLastMessage(ChatTarget)
+    /// `route of <contact>`: the route my radio saved for that contact, from me outward.
+    case routeOf(String)
     /// 1-based position in the `packets` list.
     case pathOfPacket(Int)
     case spotFinder
@@ -454,6 +456,7 @@ extension Projection: CustomStringConvertible {
         case .pathOfLastMessage(.publicChannel): "path of last message public channel"
         case .pathOfLastMessage(.channel(let name)): "path of last message channel \(name)"
         case .pathOfLastMessage(.contact(let name)): "path of last message \(name)"
+        case .routeOf(let name): "route of \(name)"
         case .pathOfPacket(let n): "path of packet \(n)"
         case .spotFinder: "spot finder"
         case .ping: "ping"

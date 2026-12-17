@@ -525,6 +525,7 @@ private struct Parser {
             if text == "mentions of me public channel" { return .mentionsOfMe(.publicChannel) }
             if let name = suffix(text, after: "mentions of me channel ") { return .mentionsOfMe(.channel(name)) }
             if let name = suffix(text, after: "mentions of me ") { return .mentionsOfMe(.contact(name)) }
+            if let name = suffix(text, after: "route of ") { return .routeOf(name) }
             if text == "path of last message public channel" { return .pathOfLastMessage(.publicChannel) }
             if let name = suffix(text, after: "path of last message channel ") { return .pathOfLastMessage(.channel(name)) }
             if let name = suffix(text, after: "path of last message ") { return .pathOfLastMessage(.contact(name)) }

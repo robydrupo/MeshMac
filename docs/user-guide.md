@@ -35,6 +35,7 @@ MeshMac reconnects to the same radio by itself next time, and after a Bluetooth 
 | Mention someone | Type `@` and pick a name. Messages that mention you are **yellow**. |
 | React | Hover a message → 🙂 → pick an emoji. Others see it as a reaction in MeshCore apps that support it. |
 | See how a message travelled | Click the grey line under it (`via … · hops · SNR`): the path, with a map. Direct messages have a path when they came by flood and your radio heard the packet (none if two possible packets were heard). **saved route** = it came through repeaters over a route the sender had saved; such messages carry no hop count or path. |
+| See the route your messages to a contact follow | In the direct chat, **Details** (ⓘ in the toolbar): **route** lists the repeaters from your side; **Show on Map** draws it. `unknown` = your next message floods. The contact's replies may come back by another route, which only its radio knows. |
 | See every route a channel message took | Same click: when more than one copy was heard, pick one from the menu at the top to see its path on the map (each line: hops, the last repeater before your radio, SNR; "delivered" = the copy the app received, the one you can ping). Hover a cut-off name to read it in full. Very long messages on long routes have no path: the radio does not pass packets that big on to the app. |
 
 **Length:** messages are limited to 160 bytes (emoji count more). A counter appears near the limit; **Send** is off

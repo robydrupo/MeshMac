@@ -8,6 +8,7 @@ struct NodeDetailView: View {
     let store: MeshStore
     let contact: Contact
     @State private var confirmPing = false
+    @State private var showRoute = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { timeline in
@@ -33,6 +34,14 @@ struct NodeDetailView: View {
                                 Text(line.value.replacingOccurrences(of: "  ", with: " · "))
                                     .font(line.field == "key" ? .caption.monospaced() : .body)
                                     .textSelection(.enabled)
+                            }
+                            if line.field == "route", let route = store.routeView(of: contact), !route.hops.isEmpty {
+                                GridRow {
+                                    Text("")
+                                    Button("Show on Map") { showRoute = true }
+                                        .help("The route your messages to \(contact.name) follow, on a map")
+                                        .popover(isPresented: $showRoute) { PathPanel(view: route) }
+                                }
                             }
                         }
                     }

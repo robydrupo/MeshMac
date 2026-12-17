@@ -17,9 +17,7 @@ extension MeshStore {
         case nil: lines.append(("route", "unknown"))
         case 0: lines.append(("route", "direct"))
         case let hops?:
-            let size = contact.routeHashSize
-            let ids = stride(from: 0, to: min(hops * size, contact.routePath.count), by: size)
-                .map { contact.routePath.dropFirst($0).prefix(size) }
+            let ids = routeView(of: contact)?.hops.map(\.id) ?? []
             lines.append(("route", "\(hops) hop\(hops == 1 ? "" : "s"): " + ids.map(pathLabel).joined(separator: " › ")))
         }
         if let age = lastHeardAge(of: contact, at: date) { lines.append(("last heard", Age.text(seconds: age))) }
