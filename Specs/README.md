@@ -38,7 +38,7 @@ GIVEN radio                        # initial state of the radio's digital twin
   fails the first reconnection                   # the first attempt to reconnect after a disconnection fails; later ones work
   misses the next stats request                  # it does not answer the first GET_STATS after the GIVEN steps; later ones work
   answers the next stats request late            # it answers the first GET_STATS after the GIVEN steps only after the app has given up, just before its answer to the next command
-  settings [airtime=<factor>] [share-location=yes|no] [max-contacts=<n>] [max-channels=<n>] [region=<name>]   # defaults 1.0, no, 350, 40, none
+  settings [airtime=<factor>] [share-location=yes|no] [max-contacts=<n>] [max-channels=<n>] [region=<name>] [replace-oldest=yes|no]   # defaults 1.0, no, 350, 40, none, no (replace-oldest = autoadd_config bit 0)
   packets received=<n> errors=<n>  # the radio's packet counters since boot (each packet heard adds one received)
   airtime tx=<s> rx=<s> [noise=<dBm>]   # the radio's airtime counters since boot (seconds); noise floor (default -118)
   channel <slot> <name> [key=<32 hex>]   # a channel slot in use (slot 0 is always Public); "#name" = hashtag key
@@ -86,7 +86,7 @@ THEN <projection>                  # expected text, compared line by line
 | `pings` | `<name>` (a trace along its route and back), `path of last message <contact>` / `public channel` / `channel <name>` (a trace along the repeaters that message came through and back), or `route <name>[,<name>…]` (through the repeaters the user picked, in order, and back the same way); the app asks for confirmation first |
 | `finds the weak link` | — (after a ping with no answer: pings shorter pieces of its route; the app asks for confirmation first) |
 | `opens radio settings` | — (reads the radio's settings; nothing is changed) |
-| `applies` | a confirmed change: `airtime limit <p>%`, `location sharing on\|off`, `transmit power <n> dBm`, `auto-add all` or `auto-add <companions,repeaters,rooms,sensors> up to <n> hops`, `path hash size <n> byte(s)`, `default region <name>\|none` |
+| `applies` | a confirmed change: `airtime limit <p>%`, `location sharing on\|off`, `transmit power <n> dBm`, `auto-add all` or `auto-add <companions,repeaters,rooms,sensors> up to <n> hops`, `when full replace the oldest` or `when full stop adding`, `path hash size <n> byte(s)`, `default region <name>\|none` |
 | `applies together` | `<change>; <change>; …` (several changes confirmed at once, applied one after another) |
 | `opens spot finder` / `closes spot finder` | — (live readings every 3 s while open) |
 | `restarts the app` | — (the app reloads its stored history and reconnects to the last radio) |
@@ -103,6 +103,8 @@ THEN <projection>                  # expected text, compared line by line
 | `visible` | `<BLE device name>` (shows up in the scan) |
 | `disconnects` | — |
 | `advert` | `<name> type=… path=<n> [via=<repeater>[,…]] [snr=…] [lat=… lon=…]` (`path` = hops the advert travelled; `via` names those repeaters, as many as `path`) |
+| `replaces contact` | `<name>` (the radio's list was full: it replaced that contact with a new node and tells the app) |
+| `reports the contact list is full` | — (the radio could not add a new node: list full, "replace the oldest" off) |
 | `path learned` | `<name> path=<n>` (the radio found a route to that contact) |
 | `discovery answer` | `from=<repeater> heard-me=<snr> snr=<snr>` (a repeater answers my discovery: how well it heard me, how well I heard it) |
 | `overhears discovery answer` | same arguments (an answer to someone else's discovery) |
@@ -123,7 +125,7 @@ THEN <projection>                  # expected text, compared line by line
 ### Projections (printers)
 | Projection | What it prints, one line per item |
 |---|---|
-| `status` | connection status, e.g. `Connected to MeshCore-Base` |
+| `status` | connection status, e.g. `Connected to MeshCore-Base`; then `Contact list full: new nodes are not being added` after the radio reported a full list, until it adds a contact again |
 | `devices` | `<BLE device name>` of each radio found while scanning (sorted by name) |
 | `device` | `name  <name>` / `key  <short hex>` ... |
 | `contacts` | `<name>  <type>  path <n \| unknown>` (sorted by name). `path` = hops of the route the radio uses to reach the contact, `unknown` if it has none. Adverts do not change it. |

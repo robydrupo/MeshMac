@@ -98,3 +98,44 @@ THEN radio setting location sharing
   location sharing  on  note: your adverts include your position
 THEN radio setting auto-add contacts
   auto-add contacts  companions, repeaters, up to 2 hops
+
+SCENARIO Choosing to replace the oldest contact when the list is full
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies auto-add companions,repeaters up to 2 hops
+WHEN user applies when full replace the oldest
+THEN radio receives
+  set_autoadd_config  overwrite oldest, companions, repeaters  max_hops=3
+  get_autoadd_config
+THEN radio setting auto-add contacts
+  auto-add contacts  companions, repeaters, up to 2 hops, replace the oldest when full
+
+SCENARIO Applying auto-add keeps the "replace the oldest" choice
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings replace-oldest=yes
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies auto-add companions up to 1 hops
+THEN radio receives
+  set_other_params  manual_add=1  telemetry=0x00  location=off  multi_acks=0
+  set_autoadd_config  overwrite oldest, companions  max_hops=2
+  app_start
+  get_autoadd_config
+THEN radio setting auto-add contacts
+  auto-add contacts  companions, up to 1 hops, replace the oldest when full
+
+SCENARIO Choosing to stop adding when the list is full
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  settings replace-oldest=yes
+GIVEN app connected
+WHEN user opens radio settings
+WHEN user applies when full stop adding
+THEN radio receives
+  set_autoadd_config  no types  max_hops=0
+  get_autoadd_config
+THEN radio setting auto-add contacts
+  auto-add contacts  all types

@@ -79,3 +79,32 @@ THEN contacts sync
   all contacts: the radio's count did not match
 THEN contacts
   Rocca  repeater  path 0
+
+# Rule: the radio never drops a contact for not being heard. When its list is full it either replaces the
+# non-favourite contact heard (or changed) longest ago and says so (PUSH_CODE_CONTACT_DELETED 0x8F, MyMesh.cpp:343-350),
+# or, with "replace the oldest" off, does not add the new node and says the list is full (PUSH_CODE_CONTACTS_FULL
+# 0x90, MyMesh.cpp:352-357). The app follows: a replaced contact leaves the list; a full list is shown until the
+# radio adds a contact again.
+
+SCENARIO A contact the radio replaced leaves the list
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+  contact Sara type=companion path=1
+GIVEN app connected
+WHEN radio replaces contact Sara
+THEN contacts
+  Giulia  companion  path 2
+
+SCENARIO A full contact list is shown until a contact is added again
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=2
+GIVEN app connected
+WHEN radio reports the contact list is full
+THEN status
+  Connected to MeshCore-Base
+  Contact list full: new nodes are not being added
+WHEN radio advert Colle type=repeater path=1 snr=4.0
+THEN status
+  Connected to MeshCore-Base
