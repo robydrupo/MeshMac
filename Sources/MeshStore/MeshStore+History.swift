@@ -16,6 +16,7 @@ extension MeshStore {
     public func deleteAllHistory() {
         chats.removeAll()
         unread.removeAll()
+        firstUnread.removeAll()
         saveHistory()
     }
 
@@ -23,6 +24,7 @@ extension MeshStore {
     public func deleteHistory(_ chat: ChatID) {
         chats[chat] = nil
         unread[chat] = nil
+        firstUnread[chat] = nil
         saveHistory()
     }
 

@@ -361,6 +361,14 @@ public enum Printers {
         }
     }
 
+    /// The open chat's "new messages" mark: its first message and how many were new.
+    public static func newMessages(_ store: MeshStore, _ id: ChatID) -> [String] {
+        guard let mark = store.newMessages, mark.chat == id,
+              let first = store.chats[id]?.first(where: { $0.id == mark.firstMessage })
+        else { return [] }
+        return ["first  " + chatLine(store, first, at: store.now()), "\(mark.count) new"]
+    }
+
     /// `attempt <n>` once a direct message was resent.
     private static func attemptNote(_ message: ChatMessage) -> [String] {
         message.attempts > 1 ? ["attempt \(message.attempts)"] : []

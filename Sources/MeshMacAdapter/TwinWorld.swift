@@ -73,6 +73,10 @@ public final class TwinWorld: SpecWorld {
             if let mine { store.resend(mine.id) }
         case .sendsAdvert(.zeroHop): store.sendAdvert(.zeroHop)
         case .sendsAdvert(.flood): store.sendAdvert(.flood)
+        case .leavesApp: store.setAppActive(false)
+        case .comesBackToApp: store.setAppActive(true)
+        case .scrollsUp: store.setAtLatest(false)
+        case .scrollsToLatest: store.setAtLatest(true)
         case .opensNeighbours: break  // a view selection; the projection reads the Store
         case .discoversRepeaters: store.discoverRepeaters()
         case .restartsApp: try await restart()
@@ -209,6 +213,10 @@ public final class TwinWorld: SpecWorld {
         case .messageCopies(.contact(let name)): Printers.messageCopies(store, .contact(name))
         case .messageCopies(.channel(let name)):
             (try? channelChat(name)).map { Printers.messageCopies(store, $0) } ?? ["(no channel named \(name))"]
+        case .newMessages(.publicChannel): Printers.newMessages(store, .publicChannel)
+        case .newMessages(.contact(let name)): Printers.newMessages(store, .contact(name))
+        case .newMessages(.channel(let name)):
+            (try? channelChat(name)).map { Printers.newMessages(store, $0) } ?? ["(no channel named \(name))"]
         case .messageDetails(.publicChannel): Printers.messageDetails(store, .publicChannel)
         case .messageDetails(.contact(let name)): Printers.messageDetails(store, .contact(name))
         case .messageDetails(.channel(let name)):

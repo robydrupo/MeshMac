@@ -10,6 +10,13 @@ struct ContentView: View {
     @State private var inspectorTab = 0
     @Environment(\.openWindow) private var openWindow
 
+    /// MeshMac is in front and its main window (the chats) is not minimized. The other windows keep their titles.
+    private static var chatsOnScreen: Bool {
+        NSApp.isActive && NSApp.windows.contains {
+            $0.canBecomeMain && $0.isVisible && !$0.isMiniaturized && !["Signal", "Mesh Map", "Ping a Route"].contains($0.title)
+        }
+    }
+
     var body: some View {
         NavigationSplitView {
             SidebarView(store: store, selection: $selection)
@@ -21,6 +28,7 @@ struct ContentView: View {
                 // Repeaters and rooms: details, not a chat.
                 NodeDetailView(store: store, contact: contact)
                     .id(selection)
+                    .onAppear { store.closeChat() }
             } else if let selection {
                 ChatView(store: store, chat: selection)
                     .id(selection)
@@ -123,6 +131,19 @@ struct ContentView: View {
                 lastDevice = name
                 store.readRadioSettings()  // battery and settings for the sidebar header (local queries)
             }
+        }
+        // Messages in the open chat count as unread while MeshMac is in the background or minimized.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            store.setAppActive(Self.chatsOnScreen)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            store.setAppActive(false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { _ in
+            store.setAppActive(Self.chatsOnScreen)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in
+            store.setAppActive(Self.chatsOnScreen)
         }
         .onChange(of: store.totalUnread) { _, total in
             NSApp.dockTile.badgeLabel = total > 0 ? String(total) : nil

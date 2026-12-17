@@ -247,6 +247,10 @@ private struct Parser {
         if text == "disconnects" { return .disconnects }
         if text == "scans" { return .scans }
         if text == "opens neighbours" { return .opensNeighbours }
+        if text == "leaves the app" { return .leavesApp }
+        if text == "comes back to the app" { return .comesBackToApp }
+        if text == "scrolls up" { return .scrollsUp }
+        if text == "scrolls to the latest" { return .scrollsToLatest }
         if text == "discovers nearby repeaters" { return .discoversRepeaters }
         if text == "restarts the app" { return .restartsApp }
         if text == "opens spot finder" { return .opensSpotFinder }
@@ -536,6 +540,9 @@ private struct Parser {
             if text == "message copies public channel" { return .messageCopies(.publicChannel) }
             if let name = suffix(text, after: "message copies channel ") { return .messageCopies(.channel(name)) }
             if let name = suffix(text, after: "message copies ") { return .messageCopies(.contact(name)) }
+            if text == "new messages public channel" { return .newMessages(.publicChannel) }
+            if let name = suffix(text, after: "new messages channel ") { return .newMessages(.channel(name)) }
+            if let name = suffix(text, after: "new messages ") { return .newMessages(.contact(name)) }
             if text == "message details public channel" { return .messageDetails(.publicChannel) }
             if let name = suffix(text, after: "message details channel ") { return .messageDetails(.channel(name)) }
             if let name = suffix(text, after: "message details ") { return .messageDetails(.contact(name)) }

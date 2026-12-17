@@ -17,19 +17,49 @@ struct ChatView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(messages.enumerated()), id: \.offset) { index, message in
+                            if message.id == mark?.firstMessage { NewMessagesDivider() }
                             MessageRow(store: store, message: message, previous: index > 0 ? messages[index - 1] : nil) { sender in
                                 store.reply(to: sender)
                                 focused = true
                             }
                             .id(index)
                         }
+                        // On screen = I am at the newest messages: what arrives is seen, and followed.
+                        Color.clear.frame(height: 1)
+                            .onAppear { store.setAtLatest(true, in: chat) }
+                            .onDisappear { store.setAtLatest(false, in: chat) }
                     }
                     .padding(12)
                 }
-                // Start at the newest message, and follow new ones.
+                // Start at the first new message (after store.open), else at the newest.
                 .defaultScrollAnchor(.bottom)
-                .onAppear { scrollToEnd(proxy, animated: false) }
-                .onChange(of: messages.count) { _, _ in scrollToEnd(proxy, animated: true) }
+                .onAppear {
+                    DispatchQueue.main.async {
+                        if let mark, let index = messages.firstIndex(where: { $0.id == mark.firstMessage }) {
+                            // The bottom marker reports whether the newest message is still on screen.
+                            proxy.scrollTo(index, anchor: .top)
+                        } else {
+                            scrollToEnd(proxy, animated: false)
+                        }
+                    }
+                }
+                // Follow new messages only while at the newest (a message counted unread was not seen), and my own.
+                .onChange(of: messages.count) { _, _ in
+                    let mine = if case .outgoing = messages.last?.direction { true } else { false }
+                    if mine || store.unread[chat] == nil { scrollToEnd(proxy, animated: true) }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if store.openChat == chat, !store.atLatest {
+                        let count = store.unread[chat] ?? 0
+                        Button { scrollToEnd(proxy, animated: true) } label: {
+                            Label(count > 0 ? "\(count) new" : "Latest", systemImage: "arrow.down")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .clipShape(Capsule())
+                        .padding(12)
+                        .help("Jump to the newest message")
+                    }
+                }
             }
             Divider()
             if !suggestions.isEmpty {
@@ -109,6 +139,9 @@ struct ChatView: View {
     }
 
     private var messages: [ChatMessage] { store.chats[chat] ?? [] }
+
+    /// This chat's "new messages" mark, if it has one.
+    private var mark: NewMessagesMark? { store.newMessages.flatMap { $0.chat == chat ? $0 : nil } }
 
     private var historyHelp: String {
         switch chat {
@@ -391,4 +424,17 @@ struct ReactionChips: View {
 
 extension DeliveryStatus {
     var isFailure: Bool { if case .notSent = self { true } else { false } }
+}
+
+/// The line above the first message I had not seen when I opened the chat.
+private struct NewMessagesDivider: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Rectangle().fill(.red.opacity(0.6)).frame(height: 1)
+            Text("New messages").font(.caption.bold()).foregroundStyle(.red)
+            Rectangle().fill(.red.opacity(0.6)).frame(height: 1)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
 }

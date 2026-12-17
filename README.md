@@ -28,7 +28,8 @@ swift run MeshMac --demo
 ## What it does
 
 **Messaging**
-- Public and private channels (every channel slot on the radio), direct messages, unread counts in the sidebar and Dock.
+- Public and private channels (every channel slot on the radio), direct messages, unread counts in the sidebar and
+  Dock; a chat opens at the first message you haven't seen.
 - **Add channels** the Mac way (⇧⌘N): join a hashtag channel, join a private one with its key, or create one.
 - **meshcore:// links**: click one in a message (or open it from another app) to join a channel or add a contact, after a confirmation; share a channel as a link or a QR code.
 - **Channel regions**: give a channel its own region; your messages there go out with it, everything else keeps the

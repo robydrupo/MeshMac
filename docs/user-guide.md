@@ -34,6 +34,7 @@ MeshMac reconnects to the same radio by itself next time, and after a Bluetooth 
 | To… | Do this |
 |---|---|
 | Send | Type, press **Return**. |
+| Catch up on what you missed | Open the chat: it starts at the first message you hadn't seen, under a red **New messages** line. **↓ Latest** (or **↓ N new**) jumps to the newest. A message counts as unread until you see it: also in the open chat while MeshMac is in the background or minimized, or while you're scrolled up. |
 | Reply | Hover a message → **Reply**. It adds `@[name]`. |
 | Mention someone | Type `@` and pick a name. Messages that mention you are **yellow**. |
 | React | Hover a message → 🙂 → pick an emoji. Others see it as a reaction in MeshCore apps that support it. |

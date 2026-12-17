@@ -256,6 +256,12 @@ public enum UserAction: Sendable, Equatable {
     case resends(String)
     case sendsAdvert(AdvertKind)
     case opensNeighbours
+    /// `leaves the app` / `comes back to the app`: MeshMac goes to the background (or is minimized), then returns.
+    case leavesApp
+    case comesBackToApp
+    /// `scrolls up` / `scrolls to the latest`: in the open chat, away from the newest messages or back to them.
+    case scrollsUp
+    case scrollsToLatest
     /// `discovers nearby repeaters`: one zero-hop discovery request (confirmed by the user).
     case discoversRepeaters
     /// `opens link "<meshcore:// link>"`: shows what it would add; nothing is written.
@@ -383,6 +389,8 @@ public enum Projection: Sendable, Hashable {
     case messageDetails(ChatTarget)
     case messageCopies(ChatTarget)
     case unread
+    /// `new messages <chat>`: the open chat's "new messages" mark.
+    case newMessages(ChatTarget)
     case radioReceives
     case linkOffer
     case channelLink(String)
@@ -438,6 +446,9 @@ extension Projection: CustomStringConvertible {
         case .messageCopies(.publicChannel): "message copies public channel"
         case .messageCopies(.channel(let name)): "message copies channel \(name)"
         case .messageCopies(.contact(let name)): "message copies \(name)"
+        case .newMessages(.publicChannel): "new messages public channel"
+        case .newMessages(.channel(let name)): "new messages channel \(name)"
+        case .newMessages(.contact(let name)): "new messages \(name)"
         case .messageDetails(.publicChannel): "message details public channel"
         case .messageDetails(.channel(let name)): "message details channel \(name)"
         case .messageDetails(.contact(let name)): "message details \(name)"

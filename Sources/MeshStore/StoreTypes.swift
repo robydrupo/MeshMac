@@ -458,3 +458,11 @@ public enum Age {
         }
     }
 }
+
+/// Where the open chat's unread messages started when I came to it.
+public struct NewMessagesMark: Sendable, Equatable {
+    public var chat: ChatID
+    public var firstMessage: UUID
+    /// How many were unread then.
+    public var count: Int
+}

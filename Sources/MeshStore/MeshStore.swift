@@ -36,6 +36,15 @@ public final class MeshStore {
     var chatChannelNames: [UInt8: String] = [:]
     /// Incoming messages not yet seen, per chat (only chats with at least one). Memory only.
     public internal(set) var unread: [ChatID: Int] = [:]
+    /// The first message of each chat's unread run (where a "new messages" mark goes when the chat is opened).
+    @ObservationIgnored var firstUnread: [ChatID: UUID] = [:]
+    /// The open chat's "new messages" mark: set when it is opened (or seen again) with unread messages, kept until
+    /// another chat is opened.
+    public private(set) var newMessages: NewMessagesMark?
+    /// The app is in front (not in the background, window not minimized). The UI reports it.
+    public private(set) var appActive = true
+    /// The open chat is scrolled to its newest messages. The UI reports it.
+    public private(set) var atLatest = true
     public var totalUnread: Int { unread.values.reduce(0, +) }
     public internal(set) var lastError: String?
     /// Raw frame log (newest last), capped at `frameLogLimit` entries.
@@ -216,7 +225,42 @@ public final class MeshStore {
 
     public func open(_ chat: ChatID) {
         openChat = chat
+        newMessages = nil
+        atLatest = true
+        markSeen()
+    }
+
+    /// No chat on screen (e.g. a repeater's details instead): new messages count everywhere.
+    public func closeChat() {
+        openChat = nil
+        newMessages = nil
+    }
+
+    /// The app came to the front or went to the background (or its window was minimized).
+    public func setAppActive(_ active: Bool) {
+        appActive = active
+        markSeen()
+    }
+
+    /// The open chat is (or no longer is) scrolled to its newest messages. `chat`: the view reporting it; a chat
+    /// that is no longer open (its view going away after another opened) is ignored.
+    public func setAtLatest(_ latest: Bool, in chat: ChatID? = nil) {
+        if let chat, chat != openChat { return }
+        atLatest = latest
+        markSeen()
+    }
+
+    /// Whether I am looking at a chat: open, app in front, at the newest messages.
+    func isSeeing(_ chat: ChatID) -> Bool { chat == openChat && appActive && atLatest }
+
+    /// Clears the open chat's count when I am looking at it, leaving a "new messages" mark at the first one.
+    private func markSeen() {
+        guard let chat = openChat, isSeeing(chat), let count = unread[chat] else { return }
+        if newMessages?.chat != chat, let first = firstUnread[chat] {
+            newMessages = NewMessagesMark(chat: chat, firstMessage: first, count: count)
+        }
         unread[chat] = nil
+        firstUnread[chat] = nil
     }
 
     public func send(_ text: String) {
@@ -470,6 +514,7 @@ public final class MeshStore {
                 let chat = ChatID.channel(slot)
                 chats[chat] = nil
                 unread[chat] = nil
+                firstUnread[chat] = nil
                 drafts[chat] = nil
                 keptChannels.remove(slot)
                 channelRegions[slot] = nil
@@ -492,7 +537,10 @@ public final class MeshStore {
         }
         chats[chat, default: []].append(message)
         defer { saveHistory() }
-        if case .incoming = message.direction, chat != openChat { unread[chat, default: 0] += 1 }
+        if case .incoming = message.direction, !isSeeing(chat) {
+            if unread[chat] == nil { firstUnread[chat] = message.id }
+            unread[chat, default: 0] += 1
+        }
     }
 
     // MARK: Events from the radio
