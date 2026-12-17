@@ -1,0 +1,40 @@
+# Contact route: the route my radio saved for a contact, the one my direct messages to it follow (out_path in the
+# contact record, MyMesh.cpp:178; learned from the contact's path return, BaseChatMesh.cpp:364-381). Listed from my
+# side outward, for the map. IDs are matched to my contacts as in a message path (18-message-path); a shared ID is
+# placed at the candidate closest to the previous hop with a known position, starting from me.
+# Lines: "me  [<lat>, <lon>]", "<n>  <label>  [map: <choice>?]  [<lat>, <lon>]", "to <contact>  [<lat>, <lon>]".
+# Only what the radio already stores: nothing is transmitted.
+
+SCENARIO A contact's saved route, from me outward, with positions
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 lat=10.0 lon=20.0
+  contact Rocca type=repeater path=0 lat=10.2 lon=20.0
+  contact Colle type=repeater path=1
+  contact Giulia type=companion path=2 via=Rocca,Colle lat=10.6 lon=20.1
+GIVEN app connected
+THEN route of Giulia
+  me  10.000000, 20.000000
+  1  Rocca  10.200000, 20.000000
+  2  Colle
+  to Giulia  10.600000, 20.100000
+
+SCENARIO A shared ID on the route is placed closest to me
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3 lat=10.0 lon=20.0
+  contact Rocca type=repeater path=0 key=5a lat=10.1 lon=20.0
+  contact Ripa type=repeater path=0 key=5a lat=12.0 lon=22.0
+  contact Giulia type=companion path=1 via=Rocca
+GIVEN app connected
+THEN route of Giulia
+  me  10.000000, 20.000000
+  1  Ripa or Rocca?  map: Rocca?  10.100000, 20.000000
+  to Giulia
+
+SCENARIO A contact my radio reaches directly has a route with no repeaters
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=0
+GIVEN app connected
+THEN route of Giulia
+  me
+  to Giulia
