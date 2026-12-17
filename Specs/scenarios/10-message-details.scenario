@@ -1,5 +1,6 @@
 # Message details: under each incoming message, how it reached me. The radio reports hops and SNR with every
-# message (firmware MyMesh.cpp:440-460, 548-565); 0xFF hops = it came over a known (direct) route.
+# message (firmware MyMesh.cpp:440-460, 548-565); 0xFF hops = it came over a saved route (direct routing:
+# each repeater removes its own ID, Mesh.cpp:334-342, so neither hops nor path can be known).
 # For channel messages the app also finds the packet heard just before (same encrypted bytes: it re-encrypts
 # the message the radio delivered, it never decrypts anything new): the last ID on its path is the repeater
 # I heard it from (each repeater appends its ID, Mesh.cpp:348-349). Direct messages use a key the app does
@@ -58,4 +59,4 @@ GIVEN radio
 GIVEN app connected
 WHEN radio message from=Giulia "ciao" route=direct snr=5.0
 THEN message details Giulia
-  Giulia: ciao  direct route · SNR 5.0
+  Giulia: ciao  saved route · SNR 5.0

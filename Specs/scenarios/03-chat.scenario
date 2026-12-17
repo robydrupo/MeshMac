@@ -13,6 +13,53 @@ WHEN radio delivery ack hello from the mesh
 THEN chat Giulia
   > hello from the mesh  [delivered]
 
+# Rule: the radio gives a timeout with every direct message it sends (MyMesh.cpp:875-883) but tells nothing when it
+# passes. After it, a message with no delivery ack is "not confirmed": it may still have arrived (the ack can be
+# lost on the way back). A reply from the contact is shown as a hint, never as delivery: it cannot be tied to one
+# message. An ack that arrives late still counts. Nothing is resent automatically.
+
+SCENARIO A direct message with no delivery ack within the radio's timeout
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=1
+  send timeout=10s
+GIVEN app connected
+WHEN user opens chat Giulia
+WHEN user sends "hello"
+WHEN time passes 9 s
+THEN chat Giulia
+  > hello  [sent]
+WHEN time passes 2 s
+THEN chat Giulia
+  > hello  [sent, not confirmed]
+
+SCENARIO A reply after an unconfirmed message is a hint, not a delivery
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=1
+  send timeout=10s
+GIVEN app connected
+WHEN user opens chat Giulia
+WHEN user sends "hello"
+WHEN time passes 11 s
+WHEN radio message from=Giulia "hi"
+THEN chat Giulia
+  > hello  [sent, not confirmed, Giulia replied after it]
+  < Giulia: hi
+
+SCENARIO A delivery ack that arrives after the timeout still counts
+GIVEN radio
+  device name=MeshCore-Base key=a1b2c3
+  contact Giulia type=companion path=1
+  send timeout=10s
+GIVEN app connected
+WHEN user opens chat Giulia
+WHEN user sends "hello"
+WHEN time passes 11 s
+WHEN radio delivery ack hello
+THEN chat Giulia
+  > hello  [delivered]
+
 SCENARIO Receive a direct message
 GIVEN radio
   device name=MeshCore-Base key=a1b2c3
