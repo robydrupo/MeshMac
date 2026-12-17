@@ -9,6 +9,22 @@ written in Swift and SwiftUI.
 
 **How to use it:** [`docs/user-guide.md`](docs/user-guide.md), a short task-by-task guide.
 
+**No radio yet?** Build it (see [Build and run](#build-and-run)) and start it in demo mode: a small invented mesh,
+no Bluetooth, nothing transmitted, nothing saved.
+
+```sh
+swift run MeshMac --demo
+```
+
+![Channel chat: who said what, through which repeater, and who passed your own message on](docs/screenshots/chat.png)
+
+| | |
+|---|---|
+| ![A repeater: its position, a ping drawn hop by hop with each link's SNR, its route](docs/screenshots/repeater.png) | ![The Signal window: noise floor, repeaters you hear and that hear you, airtime](docs/screenshots/signal.png) |
+| ![The mesh map: every node with a known position, coloured by how it was heard](docs/screenshots/map.png) | ![A direct message with its path, delivered](docs/screenshots/direct-message.png) |
+
+<sub>Screenshots from demo mode: invented names, invented positions. `scripts/screenshots.sh` regenerates them.</sub>
+
 ## What it does
 
 **Messaging**
@@ -78,6 +94,10 @@ network (map tiles) entitlements. It signs with an *Apple Development* certifica
 → Accounts), else with a self-signed certificate named **MeshMac Local Signing** if present
 (Keychain Access → Certificate Assistant → Create a Certificate…, type *Code Signing*), else ad-hoc. A stable
 identity avoids repeated Keychain prompts; an Apple Development certificate avoids them across rebuilds too.
+
+**Demo mode:** add `--demo` (`swift run MeshMac --demo`, or `open -n /Applications/MeshMac.app --args --demo`). The
+app runs on the same digital twin of the radio the tests use, with invented contacts, channels and messages. It
+never opens Bluetooth, keeps everything in memory and does not change the radio it reconnects to normally.
 
 **First connection:** click **Scan for radios**, then **Connect**. macOS asks for Bluetooth permission and, the
 first time, for the radio's pairing PIN (default `123456`, or the one on the radio's screen).
